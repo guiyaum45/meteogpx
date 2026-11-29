@@ -466,6 +466,24 @@
     const MAX_CONCURRENT_FORECAST_REQUESTS = 3;
     const FORECAST_REQUEST_GAP_MS = 140;
 
+    const SLOPE_ZONE_COLORS = [
+      "#cbd5e1",
+      "#86efac",
+      "#fde047",
+      "#fdba74",
+      "#fca5a5",
+      "#d8b4fe"
+    ];
+
+    const DEFAULT_SLOPE_ZONES = [
+      { min: -Infinity, max: 0, color: SLOPE_ZONE_COLORS[0] },
+      { min: 0, max: 2, color: SLOPE_ZONE_COLORS[1] },
+      { min: 2, max: 5, color: SLOPE_ZONE_COLORS[2] },
+      { min: 5, max: 10, color: SLOPE_ZONE_COLORS[3] },
+      { min: 10, max: 20, color: SLOPE_ZONE_COLORS[4] },
+      { min: 20, max: Infinity, color: SLOPE_ZONE_COLORS[5] }
+    ];
+
     const appConfig = {
       stepKmOptions: [2, 5, 10, 20],
       stepKmDefault: 5,
@@ -475,7 +493,8 @@
       checkpointColor: "#111827",
       uiTheme: "auto",
       directionArrowStepKm: 13,
-      windArrowStepKm: 5.5
+      windArrowStepKm: 5.5,
+      slopeZones: DEFAULT_SLOPE_ZONES
     };
 
     const metricModeEl = document.getElementById("metricMode");
@@ -615,6 +634,53 @@
       return items.length > 0 ? Array.from(new Set(items)) : null;
     }
 
+    function parseSingleSlopeInterval(rawInterval) {
+      const cleaned = String(rawInterval || "")
+        .replace(/%/g, "")
+        .trim()
+        .replace(",", ".");
+      if (!cleaned) return null;
+
+      const ltMatch = cleaned.match(/^<\s*(-?\d+(?:\.\d+)?)$/);
+      if (ltMatch) {
+        return { min: -Infinity, max: parseFloat(ltMatch[1]) };
+      }
+
+      const gtMatch = cleaned.match(/^>\s*(-?\d+(?:\.\d+)?)$/);
+      if (gtMatch) {
+        return { min: parseFloat(gtMatch[1]), max: Infinity };
+      }
+
+      const rangeMatch = cleaned.match(/^(-?\d+(?:\.\d+)?)\s*(?:-|–|—|to|à)\s*(-?\d+(?:\.\d+)?)$/i);
+      if (rangeMatch) {
+        const a = parseFloat(rangeMatch[1]);
+        const b = parseFloat(rangeMatch[2]);
+        if (Number.isFinite(a) && Number.isFinite(b)) {
+          return { min: Math.min(a, b), max: Math.max(a, b) };
+        }
+      }
+
+      return null;
+    }
+
+    function parseSlopeZonesFromProps(props) {
+      const zones = [];
+      for (let i = 1; i <= 20; i++) {
+        const key = `slope.zone.${i}`;
+        if (Object.prototype.hasOwnProperty.call(props, key)) {
+          const interval = parseSingleSlopeInterval(props[key]);
+          if (interval) {
+            zones.push({
+              min: interval.min,
+              max: interval.max,
+              color: SLOPE_ZONE_COLORS[(i - 1) % SLOPE_ZONE_COLORS.length]
+            });
+          }
+        }
+      }
+      return zones.length > 0 ? zones : null;
+    }
+
     function applyConfigToUi() {
       document.documentElement.style.setProperty("--trace-color", appConfig.routeTraceColor);
       document.documentElement.style.setProperty("--checkpoint-color", appConfig.checkpointColor);
@@ -716,6 +782,11 @@
           if (Number.isFinite(windStep) && windStep > 0) {
             appConfig.windArrowStepKm = windStep;
           }
+        }
+
+        const parsedZones = parseSlopeZonesFromProps(props);
+        if (parsedZones) {
+          appConfig.slopeZones = parsedZones;
         }
       } catch {
         // Repli sur les valeurs par défaut en l'absence du fichier ou hors contexte HTTP
@@ -1028,12 +1099,18 @@
     }
 
     function getSlopePastelColor(slopePct) {
-      if (slopePct < 0) return "#cbd5e1";
-      if (slopePct <= 2) return "#86efac";
-      if (slopePct <= 5) return "#fde047";
-      if (slopePct <= 10) return "#fdba74";
-      if (slopePct <= 20) return "#fca5a5";
-      return "#d8b4fe";
+      const zones = Array.isArray(appConfig.slopeZones) && appConfig.slopeZones.length > 0
+        ? appConfig.slopeZones
+        : DEFAULT_SLOPE_ZONES;
+
+      for (const z of zones) {
+        const aboveMin = z.min === -Infinity ? true : slopePct >= z.min;
+        const belowMax = z.max === Infinity ? true : slopePct < z.max;
+        if (aboveMin && belowMax) {
+          return z.color;
+        }
+      }
+      return zones[zones.length - 1].color;
     }
 
     function formatDuration(hours) {
@@ -1126,26 +1203,28 @@
         }).addTo(routeLayerGroup);
       }
 
-      checkpoints.forEach((cp) => {
-        L.circleMarker([cp.lat, cp.lon], {
-          radius: 6,
-          color: OUTLINE_BLACK,
-          weight: 2,
-          fillColor: appConfig.checkpointColor,
-          fillOpacity: 1
-        })
-          .bindPopup(
-            `<strong>${cp.distKm.toFixed(1)} km — ${cp.sector}</strong><br/>` +
-              `Heure : ${formatTimeHM(cp.eta)}<br/>` +
-              `Météo : ${cp.weatherText}<br/>` +
-              `Température : ${cp.temp.toFixed(1)}° C<br/>` +
-              `Ressenti : ${cp.feelsLike.toFixed(1)}° C<br/>` +
-              `Vent : ${Math.round(cp.windSpeed)} km/h ${cp.windArrow}<br/>` +
-              `Rafale de vent : ${Math.round(cp.windGust)} km/h<br/>` +
-              `Pluie : ${cp.precip.toFixed(1)} mm`
-          )
-          .addTo(routeLayerGroup);
-      });
+      checkpoints
+        .filter((cp) => cp.distKm > 0.01 && totalDist - cp.distKm > 0.01)
+        .forEach((cp) => {
+          L.circleMarker([cp.lat, cp.lon], {
+            radius: 6,
+            color: OUTLINE_BLACK,
+            weight: 2,
+            fillColor: appConfig.checkpointColor,
+            fillOpacity: 1
+          })
+            .bindPopup(
+              `<strong>${cp.distKm.toFixed(1)} km — ${cp.sector}</strong><br/>` +
+                `Heure : ${formatTimeHM(cp.eta)}<br/>` +
+                `Météo : ${cp.weatherText}<br/>` +
+                `Température : ${cp.temp.toFixed(1)}° C<br/>` +
+                `Ressenti : ${cp.feelsLike.toFixed(1)}° C<br/>` +
+                `Vent : ${Math.round(cp.windSpeed)} km/h ${cp.windArrow}<br/>` +
+                `Rafale de vent : ${Math.round(cp.windGust)} km/h<br/>` +
+                `Pluie : ${cp.precip.toFixed(1)} mm`
+            )
+            .addTo(routeLayerGroup);
+        });
 
       const startPt = pts[0];
       const endPt = pts[pts.length - 1];
@@ -1890,16 +1969,19 @@
         ctx.fillText("⚑", endPt.x, endPt.y - 8);
       }
 
-      checkpointRows.forEach((cp) => {
-        const pt = map.latLngToContainerPoint([cp.lat, cp.lon]);
-        ctx.beginPath();
-        ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
-        ctx.fillStyle = appConfig.checkpointColor;
-        ctx.fill();
-        ctx.lineWidth = 2;
-        ctx.strokeStyle = OUTLINE_BLACK;
-        ctx.stroke();
-      });
+      const totalDist = routePoints.length > 0 ? routePoints[routePoints.length - 1].distKm : 0;
+      checkpointRows
+        .filter((cp) => cp.distKm > 0.01 && totalDist - cp.distKm > 0.01)
+        .forEach((cp) => {
+          const pt = map.latLngToContainerPoint([cp.lat, cp.lon]);
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+          ctx.fillStyle = appConfig.checkpointColor;
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = OUTLINE_BLACK;
+          ctx.stroke();
+        });
 
       const zoom = map.getZoom();
       const zoomBoost = Math.max(0, (zoom - 12) * 1.5);
