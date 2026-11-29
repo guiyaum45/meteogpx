@@ -1,0 +1,1485 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Prévisions météo sur trace GPX</title>
+  <link
+    rel="stylesheet"
+    href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+    crossorigin=""
+  />
+  <script
+    src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+    crossorigin=""
+  ></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --border: #e2e8f0;
+      --text: #0f172a;
+      --muted: #475569;
+      --trace-violet: #8b5cf6;
+      --wind-violet: #7c3aed;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+
+    .container {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    #resultsExportArea {
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+      background: var(--bg);
+    }
+
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px 16px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .controls-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    .field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+
+    .field-no-title {
+      justify-content: flex-end;
+    }
+
+    label {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--muted);
+    }
+
+    select,
+    input[type="text"],
+    input[type="datetime-local"],
+    input[type="file"] {
+      height: 38px;
+      padding: 6px 10px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      font-size: 0.92rem;
+      background: #fff;
+      color: var(--text);
+    }
+
+    input[type="file"] {
+      padding: 6px;
+      font-size: 0.82rem;
+    }
+
+    .actions-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 12px;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    button {
+      height: 38px;
+      padding: 0 14px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #f1f5f9;
+      color: var(--text);
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+    }
+
+    button.primary {
+      background: #6d28d9;
+      border-color: #6d28d9;
+      color: #fff;
+    }
+
+    button:hover {
+      filter: brightness(0.97);
+    }
+
+    .status {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+
+    .status.error {
+      color: #b91c1c;
+      font-weight: 600;
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 12px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px 14px;
+    }
+
+    .card-label {
+      font-size: 0.78rem;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+    }
+
+    .card-value {
+      font-size: 1.25rem;
+      font-weight: 700;
+      margin-top: 4px;
+    }
+
+    h2 {
+      margin: 0 0 10px 0;
+      font-size: 1.05rem;
+      font-weight: 700;
+    }
+
+    .sub-note {
+      margin: -4px 0 10px 0;
+      font-size: 0.78rem;
+      color: var(--muted);
+    }
+
+    #map {
+      width: 100%;
+      height: 450px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      z-index: 1;
+    }
+
+    .chart-box {
+      position: relative;
+      height: 290px;
+      width: 100%;
+    }
+
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.88rem;
+    }
+
+    th,
+    td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    th {
+      background: #f8fafc;
+      font-weight: 700;
+      color: var(--muted);
+    }
+
+    .leaflet-div-icon {
+      background: transparent;
+      border: none;
+    }
+
+    .flag-badge {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 22px;
+      line-height: 1;
+      user-select: none;
+    }
+
+    .flag-start {
+      color: #16a34a;
+      filter: drop-shadow(0 0 2px #ffffff) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+    }
+
+    .flag-end {
+      color: #dc2626;
+      filter: drop-shadow(0 0 2px #ffffff) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <section class="panel" id="paramsPanel">
+      <div class="controls-grid">
+        <div class="field">
+          <label for="gpxFile">Fichier GPX</label>
+          <input type="file" id="gpxFile" accept=".gpx,application/gpx+xml,text/xml" />
+        </div>
+
+        <div class="field">
+          <label for="startDate">Départ</label>
+          <input type="datetime-local" id="startDate" />
+        </div>
+
+        <div class="field field-no-title">
+          <select id="metricMode" aria-label="Type de cadence">
+            <option value="speed" selected>Vitesse moyenne</option>
+            <option value="pace">Allure moyenne</option>
+          </select>
+        </div>
+
+        <div class="field">
+          <label id="metricValueLabel" for="metricValue">km/h</label>
+          <input type="text" id="metricValue" value="20" />
+        </div>
+
+        <div class="field">
+          <label for="stepKm">Prévision tous les kms</label>
+          <select id="stepKm">
+            <option value="2">2</option>
+            <option value="5" selected>5</option>
+            <option value="10">10</option>
+            <option value="20">20</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="actions-row">
+        <div class="btn-group">
+          <button type="button" class="primary" id="updateBtn">Actualiser les prévisions</button>
+          <button type="button" id="exportImgBtn">Exporter en image</button>
+        </div>
+        <div class="status" id="statusMsg">Chargez un fichier GPX puis cliquez sur « Actualiser les prévisions ».</div>
+      </div>
+    </section>
+
+    <div id="resultsExportArea">
+      <section class="summary-grid">
+        <div class="card">
+          <div class="card-label">Distance totale</div>
+          <div class="card-value" id="sumDistance">—</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Dénivelé positif (D+)</div>
+          <div class="card-value" id="sumElevation">—</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Durée estimée</div>
+          <div class="card-value" id="sumDuration">—</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Vent maximal</div>
+          <div class="card-value" id="sumMaxWind">—</div>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Carte</h2>
+        <div id="map"></div>
+      </section>
+
+      <section class="panel">
+        <h2>Profil altimétrique</h2>
+        <div class="chart-box">
+          <canvas id="elevationChart"></canvas>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Pluviométrie / Vent</h2>
+        <div class="chart-box">
+          <canvas id="weatherChart"></canvas>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Points de passage</h2>
+        <p class="sub-note">Secteur estimé à partir de la position GPS interpolée à l'heure prévue.</p>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Distance</th>
+                <th>Secteur</th>
+                <th>Heure</th>
+                <th>Altitude</th>
+                <th>Météo</th>
+                <th>Temp.</th>
+                <th>Vent</th>
+                <th>Pluie</th>
+              </tr>
+            </thead>
+            <tbody id="forecastTableBody">
+              <tr>
+                <td colspan="8">Aucune donnée disponible.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_SPEED_KMH = 20;
+    const DEFAULT_PACE_STR = "5:30";
+
+    const metricModeEl = document.getElementById("metricMode");
+    const metricValueLabelEl = document.getElementById("metricValueLabel");
+    const metricValueEl = document.getElementById("metricValue");
+    const stepKmEl = document.getElementById("stepKm");
+    const startDateEl = document.getElementById("startDate");
+    const gpxFileEl = document.getElementById("gpxFile");
+    const updateBtn = document.getElementById("updateBtn");
+    const exportImgBtn = document.getElementById("exportImgBtn");
+    const statusMsgEl = document.getElementById("statusMsg");
+
+    let gpxFileName = "";
+    let routePoints = [];
+    let checkpointRows = [];
+    let lastWindAt1Km = [];
+    let optimalRouteZoom = null;
+    let optimalRouteCenter = null;
+    let elevationChart = null;
+    let weatherChart = null;
+
+    const map = L.map("map", { preferCanvas: true }).setView([46.6, 2.4], 6);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      maxZoom: 19,
+      crossOrigin: true,
+      attribution: "&copy; OpenStreetMap"
+    }).addTo(map);
+
+    const routeLayerGroup = L.layerGroup().addTo(map);
+    const windLayerGroup = L.layerGroup().addTo(map);
+    const placeCache = new Map();
+
+    function initDefaultDateTime() {
+      const now = new Date();
+      now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
+      startDateEl.value = now.toISOString().slice(0, 16);
+    }
+
+    function parseSpeedFromPace(paceStr) {
+      const cleaned = String(paceStr || "").trim().replace(",", ":");
+      let totalSeconds = 0;
+      if (cleaned.includes(":")) {
+        const parts = cleaned.split(":");
+        const mins = parseFloat(parts[0]) || 0;
+        const secs = parseFloat(parts[1]) || 0;
+        totalSeconds = mins * 60 + secs;
+      } else {
+        const minsFloat = parseFloat(cleaned);
+        if (!Number.isNaN(minsFloat) && minsFloat > 0) {
+          totalSeconds = minsFloat * 60;
+        }
+      }
+      if (totalSeconds <= 0) return null;
+      return 3600 / totalSeconds;
+    }
+
+    function getEffectiveSpeedKmh() {
+      if (metricModeEl.value === "speed") {
+        const val = parseFloat(String(metricValueEl.value).replace(",", "."));
+        return Number.isFinite(val) && val > 0 ? val : DEFAULT_SPEED_KMH;
+      }
+      const parsed = parseSpeedFromPace(metricValueEl.value);
+      return parsed && parsed > 0 ? parsed : parseSpeedFromPace(DEFAULT_PACE_STR);
+    }
+
+    metricModeEl.addEventListener("change", () => {
+      if (metricModeEl.value === "pace") {
+        metricValueLabelEl.textContent = "min/km";
+        metricValueEl.value = DEFAULT_PACE_STR;
+      } else {
+        metricValueLabelEl.textContent = "km/h";
+        metricValueEl.value = String(DEFAULT_SPEED_KMH);
+      }
+      if (routePoints.length > 1) {
+        const totalDist = routePoints[routePoints.length - 1].distKm;
+        document.getElementById("sumDuration").textContent = formatDuration(
+          totalDist / getEffectiveSpeedKmh()
+        );
+      }
+    });
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function bearingDeg(lat1, lon1, lat2, lon2) {
+      const toRad = (d) => (d * Math.PI) / 180;
+      const toDeg = (r) => (r * 180) / Math.PI;
+      const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+      const x =
+        Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+        Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+      return (toDeg(Math.atan2(y, x)) + 360) % 360;
+    }
+
+    function parseGpxText(xmlText) {
+      const doc = new DOMParser().parseFromString(xmlText, "application/xml");
+      if (doc.querySelector("parsererror")) {
+        throw new Error("Fichier GPX invalide.");
+      }
+
+      let rawPts = Array.from(doc.querySelectorAll("trkpt"));
+      if (rawPts.length === 0) {
+        rawPts = Array.from(doc.querySelectorAll("rtept"));
+      }
+      if (rawPts.length < 2) {
+        throw new Error("Le GPX doit contenir au moins 2 points (trkpt ou rtept).");
+      }
+
+      const pts = [];
+      let cumDist = 0;
+      let dPlus = 0;
+
+      for (let i = 0; i < rawPts.length; i++) {
+        const el = rawPts[i];
+        const lat = parseFloat(el.getAttribute("lat"));
+        const lon = parseFloat(el.getAttribute("lon"));
+        if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
+
+        const eleNode = el.querySelector("ele");
+        const eleVal = eleNode ? parseFloat(eleNode.textContent) : null;
+        const ele = Number.isFinite(eleVal) ? eleVal : null;
+
+        if (pts.length > 0) {
+          const prev = pts[pts.length - 1];
+          const segDist = haversineKm(prev.lat, prev.lon, lat, lon);
+          cumDist += segDist;
+          if (prev.ele !== null && ele !== null && ele > prev.ele) {
+            dPlus += ele - prev.ele;
+          }
+        }
+
+        pts.push({ lat, lon, ele, distKm: cumDist });
+      }
+
+      if (pts.length < 2) {
+        throw new Error("Coordonnées GPX insuffisantes.");
+      }
+
+      return { pts, dPlus };
+    }
+
+    function interpolateAtDistance(pts, targetKm) {
+      if (targetKm <= 0) return { ...pts[0], distKm: 0 };
+      const last = pts[pts.length - 1];
+      if (targetKm >= last.distKm) return { ...last, distKm: last.distKm };
+
+      for (let i = 1; i < pts.length; i++) {
+        const a = pts[i - 1];
+        const b = pts[i];
+        if (b.distKm >= targetKm) {
+          const span = b.distKm - a.distKm || 1e-9;
+          const t = (targetKm - a.distKm) / span;
+          const lat = a.lat + (b.lat - a.lat) * t;
+          const lon = a.lon + (b.lon - a.lon) * t;
+          const ele =
+            a.ele !== null && b.ele !== null ? a.ele + (b.ele - a.ele) * t : a.ele ?? b.ele;
+          return { lat, lon, ele, distKm: targetKm };
+        }
+      }
+      return { ...last, distKm: last.distKm };
+    }
+
+    function buildCheckpoints(pts, stepKm) {
+      const totalDist = pts[pts.length - 1].distKm;
+      const distances = [];
+      for (let d = 0; d < totalDist; d += stepKm) {
+        distances.push(Number(d.toFixed(4)));
+      }
+      if (distances.length === 0 || totalDist - distances[distances.length - 1] > 0.01) {
+        distances.push(Number(totalDist.toFixed(4)));
+      }
+      return distances.map((d) => interpolateAtDistance(pts, d));
+    }
+
+    function closestHourIndex(timesIso, targetDate) {
+      const targetMs = targetDate.getTime();
+      let bestIdx = 0;
+      let bestDiff = Infinity;
+      for (let i = 0; i < timesIso.length; i++) {
+        const diff = Math.abs(new Date(timesIso[i]).getTime() - targetMs);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    }
+
+    function wmoToFrench(code) {
+      const mapCode = {
+        0: "Ciel dégagé ☀️",
+        1: "Plutôt clair 🌤️",
+        2: "Partiellement nuageux ⛅",
+        3: "Couvert ☁️",
+        45: "Brouillard 🌫️",
+        48: "Brouillard givrant 🌫️",
+        51: "Bruine légère 🌦️",
+        53: "Bruine modérée 🌦️",
+        55: "Bruine dense 🌧️",
+        56: "Bruine verglaçante 🌧️",
+        57: "Bruine verglaçante forte 🌧️",
+        61: "Pluie faible 🌧️",
+        63: "Pluie modérée 🌧️",
+        65: "Pluie forte 🌧️",
+        66: "Pluie verglaçante 🌧️",
+        67: "Pluie verglaçante forte 🌧️",
+        71: "Neige faible 🌨️",
+        73: "Neige modérée 🌨️",
+        75: "Neige forte ❄️",
+        77: "Grains de neige 🌨️",
+        80: "Averses faibles 🌦️",
+        81: "Averses modérées 🌧️",
+        82: "Averses violentes ⛈️",
+        85: "Averses de neige faibles 🌨️",
+        86: "Averses de neige fortes ❄️",
+        95: "Orage ⛈️",
+        96: "Orage avec grêle faible ⛈️",
+        99: "Orage avec grêle forte ⛈️"
+      };
+      return mapCode[code] || `Code ${code} 🌡️`;
+    }
+
+    function windDegToSectorAndArrow(deg) {
+      const norm = ((Number(deg) % 360) + 360) % 360;
+      const sectors = [
+        { label: "N", arrow: "↑", angle: 0 },
+        { label: "NE", arrow: "↗", angle: 45 },
+        { label: "E", arrow: "→", angle: 90 },
+        { label: "SE", arrow: "↘", angle: 135 },
+        { label: "S", arrow: "↓", angle: 180 },
+        { label: "SO", arrow: "↙", angle: 225 },
+        { label: "O", arrow: "←", angle: 270 },
+        { label: "NO", arrow: "↖", angle: 315 }
+      ];
+      const idx = Math.round(norm / 45) % 8;
+      return sectors[idx];
+    }
+
+    async function fetchForecastForPoint(pt) {
+      const url =
+        `https://api.open-meteo.com/v1/forecast?latitude=${pt.lat.toFixed(5)}&longitude=${pt.lon.toFixed(5)}` +
+        `&hourly=temperature_2m,precipitation,wind_speed_10m,wind_direction_10m,weather_code` +
+        `&forecast_days=16&timezone=auto`;
+      const res = await fetch(url);
+      if (!res.ok) {
+        throw new Error(`Erreur Open-Meteo (${res.status})`);
+      }
+      return res.json();
+    }
+
+    async function resolveEstimatedSector(lat, lon) {
+      const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
+      if (placeCache.has(key)) return placeCache.get(key);
+
+      try {
+        const url = `https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(5)}&lon=${lon.toFixed(5)}&zoom=14&addressdetails=1`;
+        const res = await fetch(url, {
+          headers: { Accept: "application/json" }
+        });
+        if (!res.ok) throw new Error("reverse geocoding failed");
+        const data = await res.json();
+        const addr = data.address || {};
+        const locality =
+          addr.hamlet ||
+          addr.suburb ||
+          addr.village ||
+          addr.town ||
+          addr.city ||
+          addr.municipality ||
+          "";
+        const road = addr.road || addr.footway || addr.path || addr.cycleway || "";
+        const label =
+          locality && road
+            ? `${locality} (${road})`
+            : locality || road || `Zone ${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
+        placeCache.set(key, label);
+        return label;
+      } catch {
+        const fallback = `Zone ${lat.toFixed(2)}°, ${lon.toFixed(2)}°`;
+        placeCache.set(key, fallback);
+        return fallback;
+      }
+    }
+
+    function getSlopePastelColor(slopePct) {
+      if (slopePct < 0) return "#cbd5e1";       // gris pastel
+      if (slopePct <= 2) return "#86efac";     // vert pastel
+      if (slopePct <= 5) return "#fde047";     // jaune pastel
+      if (slopePct <= 10) return "#fdba74";    // orange pastel
+      if (slopePct <= 20) return "#fca5a5";    // rouge pastel
+      return "#d8b4fe";                        // violet pastel
+    }
+
+    function formatDuration(hours) {
+      const totalMinutes = Math.round(hours * 60);
+      const h = Math.floor(totalMinutes / 60);
+      const m = totalMinutes % 60;
+      return `${h}h ${String(m).padStart(2, "0")}min`;
+    }
+
+    function formatTimeHM(dateObj) {
+      return dateObj.toLocaleTimeString("fr-FR", { hour: "2-digit", minute: "2-digit" });
+    }
+
+    // 15 km/h ~= 28.5 px de longueur ; 6 km/h ~= 18.6 px ; plus fort => plus long
+    function getWindArrowGeometry(windSpeed) {
+      const speed = Math.max(0, Number(windSpeed) || 0);
+      const lengthPx = Math.max(12, Math.min(64, 12 + speed * 1.1));
+      const strokeWidth = Math.max(1.6, Math.min(5.2, 1.6 + speed * 0.09));
+      const headSize = Math.max(5.5, Math.min(11.5, 5.5 + speed * 0.14));
+      const boxSize = Math.ceil(lengthPx + headSize * 2 + 12);
+      return { lengthPx, strokeWidth, headSize, boxSize };
+    }
+
+    function createWindForceSvgHtml(windSpeed, angleDeg) {
+      const { lengthPx, strokeWidth, headSize, boxSize } = getWindArrowGeometry(windSpeed);
+      const cx = boxSize / 2;
+      const cy = boxSize / 2;
+      const halfLen = lengthPx / 2;
+      const yStart = cy + halfLen;
+      const yEnd = cy - halfLen;
+      const headBaseY = yEnd + headSize * 1.2;
+
+      return `
+        <svg width="${boxSize}" height="${boxSize}" viewBox="0 0 ${boxSize} ${boxSize}" style="transform: rotate(${Number(angleDeg).toFixed(1)}deg); display:block; overflow:visible;">
+          <line x1="${cx}" y1="${yStart.toFixed(1)}" x2="${cx}" y2="${headBaseY.toFixed(1)}" stroke="#7c3aed" stroke-width="${strokeWidth.toFixed(1)}" stroke-linecap="round"/>
+          <polygon
+            points="${cx},${yEnd.toFixed(1)} ${(cx - headSize).toFixed(1)},${headBaseY.toFixed(1)} ${(cx + headSize).toFixed(1)},${headBaseY.toFixed(1)}"
+            fill="#7c3aed"
+          />
+        </svg>
+      `;
+    }
+
+    function createInlineDirectionArrowIcon(bearing) {
+      const svg = `
+        <svg width="16" height="16" viewBox="0 0 16 16" style="transform: rotate(${bearing.toFixed(1)}deg); display:block;">
+          <polygon points="8,1 14,14 8,10.5 2,14" fill="#8b5cf6" stroke="#ffffff" stroke-width="1.3" stroke-linejoin="round"/>
+        </svg>
+      `;
+      return L.divIcon({
+        html: svg,
+        iconSize: [16, 16],
+        iconAnchor: [8, 8]
+      });
+    }
+
+    function getOptimalRouteZoomAndCenter(bounds, padPx = [12, 12]) {
+      const containerSize = map.getSize();
+      const availW = Math.max(120, containerSize.x - padPx[0] * 2);
+      const availH = Math.max(120, containerSize.y - padPx[1] * 2);
+      const ne = bounds.getNorthEast();
+      const sw = bounds.getSouthWest();
+
+      let chosenZoom = map.getBoundsZoom(bounds, false, L.point(padPx[0], padPx[1]));
+      for (let z = map.getMaxZoom(); z >= 1; z--) {
+        const pNe = map.project(ne, z);
+        const pSw = map.project(sw, z);
+        const spanW = Math.abs(pNe.x - pSw.x);
+        const spanH = Math.abs(pNe.y - pSw.y);
+        if (spanW <= availW && spanH <= availH) {
+          chosenZoom = z;
+          break;
+        }
+      }
+      return { zoom: chosenZoom, center: bounds.getCenter() };
+    }
+
+    function getNonOverlappingLatLng(w) {
+      const windSpeed = Number(w.windSpeed) || 0;
+      const { lengthPx } = getWindArrowGeometry(windSpeed);
+      const pt = map.latLngToContainerPoint([w.lat, w.lon]);
+      const shiftedPt = L.point(pt.x, pt.y - (lengthPx * 0.5 + 8));
+      return map.containerPointToLatLng(shiftedPt);
+    }
+
+    function renderWindArrowsOnly(windAt1Km) {
+      windLayerGroup.clearLayers();
+      windAt1Km.forEach((w) => {
+        const windSpeed = Number(w.windSpeed) || 0;
+        const { boxSize } = getWindArrowGeometry(windSpeed);
+        const offsetLatLng = getNonOverlappingLatLng(w);
+        L.marker(offsetLatLng, {
+          interactive: false,
+          icon: L.divIcon({
+            html: createWindForceSvgHtml(windSpeed, w.angle),
+            iconSize: [boxSize, boxSize],
+            iconAnchor: [boxSize / 2, boxSize / 2]
+          })
+        }).addTo(windLayerGroup);
+      });
+    }
+
+    function renderMap(pts, checkpoints, windAt1Km) {
+      lastWindAt1Km = windAt1Km;
+      routeLayerGroup.clearLayers();
+      map.invalidateSize();
+
+      const latLngs = pts.map((p) => [p.lat, p.lon]);
+      const polyline = L.polyline(latLngs, {
+        color: "#8b5cf6",
+        weight: 6,
+        opacity: 0.95
+      }).addTo(routeLayerGroup);
+
+      const totalDist = pts[pts.length - 1].distKm;
+      for (let d = 6.5; d < totalDist; d += 6.5) {
+        const p1 = interpolateAtDistance(pts, d);
+        const p2 = interpolateAtDistance(pts, Math.min(totalDist, d + 0.08));
+        const brng = bearingDeg(p1.lat, p1.lon, p2.lat, p2.lon);
+        L.marker([p1.lat, p1.lon], {
+          interactive: false,
+          icon: createInlineDirectionArrowIcon(brng)
+        }).addTo(routeLayerGroup);
+      }
+
+      checkpoints.forEach((cp) => {
+        L.circleMarker([cp.lat, cp.lon], {
+          radius: 6,
+          color: "#111827",
+          weight: 2,
+          fillColor: "#111827",
+          fillOpacity: 1
+        })
+          .bindPopup(
+            `<strong>${cp.distKm.toFixed(1)} km — ${cp.sector}</strong><br/>` +
+              `Heure : ${formatTimeHM(cp.eta)}<br/>` +
+              `Météo : ${cp.weatherText}<br/>` +
+              `Temp. : ${cp.temp.toFixed(1)} °C<br/>` +
+              `Vent : ${cp.windSpeed.toFixed(1)} km/h ${cp.windSector} ${cp.windArrow}<br/>` +
+              `Pluie : ${cp.precip.toFixed(1)} mm`
+          )
+          .addTo(routeLayerGroup);
+      });
+
+      const startPt = pts[0];
+      const endPt = pts[pts.length - 1];
+
+      L.marker([startPt.lat, startPt.lon], {
+        icon: L.divIcon({
+          html: '<div class="flag-badge flag-start" title="Début">⚑</div>',
+          iconSize: [26, 26],
+          iconAnchor: [5, 22]
+        })
+      })
+        .bindPopup(`Départ (${startPt.distKm.toFixed(1)} km)`)
+        .addTo(routeLayerGroup);
+
+      L.marker([endPt.lat, endPt.lon], {
+        icon: L.divIcon({
+          html: '<div class="flag-badge flag-end" title="Arrivée">⚑</div>',
+          iconSize: [26, 26],
+          iconAnchor: [5, 22]
+        })
+      })
+        .bindPopup(`Arrivée (${endPt.distKm.toFixed(1)} km)`)
+        .addTo(routeLayerGroup);
+
+      const optimal = getOptimalRouteZoomAndCenter(polyline.getBounds(), [12, 12]);
+      optimalRouteZoom = optimal.zoom;
+      optimalRouteCenter = optimal.center;
+      map.setView(optimal.center, optimal.zoom, { animate: false });
+      renderWindArrowsOnly(windAt1Km);
+      setTimeout(() => map.invalidateSize(), 120);
+    }
+
+    function findClosestPointIndex(pts, targetDistKm) {
+      let bestIdx = 0;
+      let bestDiff = Infinity;
+      for (let i = 0; i < pts.length; i++) {
+        const diff = Math.abs(pts[i].distKm - targetDistKm);
+        if (diff < bestDiff) {
+          bestDiff = diff;
+          bestIdx = i;
+        }
+      }
+      return bestIdx;
+    }
+
+    function renderCharts(pts, checkpoints) {
+      const labels = pts.map((p) => Number(p.distKm.toFixed(1)));
+      const elevations = pts.map((p) => (p.ele !== null ? Number(p.ele.toFixed(1)) : null));
+
+      const slopesPct = new Array(pts.length).fill(0);
+      const segmentColors = [];
+      for (let i = 1; i < pts.length; i++) {
+        const dDistM = (pts[i].distKm - pts[i - 1].distKm) * 1000;
+        const dEle =
+          pts[i].ele !== null && pts[i - 1].ele !== null ? pts[i].ele - pts[i - 1].ele : 0;
+        const slopePct = dDistM > 0 ? (dEle / dDistM) * 100 : 0;
+        slopesPct[i] = slopePct;
+        segmentColors.push(getSlopePastelColor(slopePct));
+      }
+
+      const cpPointsOnCurve = new Array(pts.length).fill(null);
+      checkpoints.forEach((cp) => {
+        const idx = findClosestPointIndex(pts, cp.distKm);
+        cpPointsOnCurve[idx] = elevations[idx];
+      });
+
+      if (elevationChart) elevationChart.destroy();
+      const eleCtx = document.getElementById("elevationChart").getContext("2d");
+      elevationChart = new Chart(eleCtx, {
+        type: "line",
+        data: {
+          labels,
+          datasets: [
+            {
+              label: "Altitude",
+              data: elevations,
+              borderColor: "#cbd5e1",
+              segment: {
+                borderColor: (ctx) => segmentColors[ctx.p0DataIndex] || "#cbd5e1"
+              },
+              borderWidth: 3.5,
+              pointRadius: 0,
+              fill: false,
+              tension: 0.15,
+              order: 2
+            },
+            {
+              label: "Points de passage",
+              data: cpPointsOnCurve,
+              borderColor: "#111827",
+              backgroundColor: "#111827",
+              pointRadius: 5,
+              pointHoverRadius: 7,
+              showLine: false,
+              order: 1
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "nearest", intersect: false },
+          plugins: {
+            legend: { display: false },
+            tooltip: {
+              displayColors: false,
+              callbacks: {
+                title: (items) => {
+                  if (!items.length) return "";
+                  const idx = items[0].dataIndex;
+                  return `${labels[idx]} km`;
+                },
+                label: (ctx) => {
+                  const idx = ctx.dataIndex;
+                  const altText =
+                    elevations[idx] !== null ? `Altitude : ${elevations[idx].toFixed(1)} m` : "Altitude : —";
+                  const slopeText = `Pente : ${slopesPct[idx].toFixed(1)} %`;
+                  if (ctx.datasetIndex === 1) {
+                    return ["Point de passage", altText, slopeText];
+                  }
+                  return [altText, slopeText];
+                }
+              }
+            }
+          },
+          scales: {
+            x: {
+              title: { display: true, text: "Distance (km)" },
+              ticks: {
+                maxTicksLimit: 12
+              }
+            },
+            y: {
+              title: { display: true, text: "Altitude (m)" }
+            }
+          }
+        }
+      });
+
+      const cpLabels = checkpoints.map((c) => `${c.distKm.toFixed(1)} km`);
+      const rainData = checkpoints.map((c) => Number(c.precip.toFixed(1)));
+      const windData = checkpoints.map((c) => Number(c.windSpeed.toFixed(1)));
+
+      if (weatherChart) weatherChart.destroy();
+      const wCtx = document.getElementById("weatherChart").getContext("2d");
+      weatherChart = new Chart(wCtx, {
+        type: "bar",
+        data: {
+          labels: cpLabels,
+          datasets: [
+            {
+              type: "line",
+              label: "Vent",
+              data: windData,
+              borderColor: "#a78bfa",
+              backgroundColor: "#c4b5fd",
+              borderWidth: 3,
+              pointBackgroundColor: "#8b5cf6",
+              pointRadius: 4,
+              tension: 0.25,
+              order: 1,
+              yAxisID: "yWind"
+            },
+            {
+              type: "bar",
+              label: "Pluie",
+              data: rainData,
+              backgroundColor: "#93c5fd",
+              borderColor: "#60a5fa",
+              borderWidth: 1,
+              order: 2,
+              yAxisID: "yRain"
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          interaction: { mode: "index", intersect: false },
+          plugins: {
+            tooltip: {
+              displayColors: false,
+              callbacks: {
+                title: () => "",
+                label: (ctx) => {
+                  if (ctx.dataset.label === "Vent") {
+                    return `Vent : ${Number(ctx.parsed.y).toFixed(1)} km/h`;
+                  }
+                  return `Pluie : ${Number(ctx.parsed.y).toFixed(1)} mm`;
+                }
+              }
+            }
+          },
+          scales: {
+            yRain: {
+              type: "linear",
+              position: "left",
+              beginAtZero: true,
+              title: { display: true, text: "Pluie (mm)" }
+            },
+            yWind: {
+              type: "linear",
+              position: "right",
+              beginAtZero: true,
+              grid: { drawOnChartArea: false },
+              title: { display: true, text: "Vent (km/h)" }
+            }
+          }
+        }
+      });
+    }
+
+    function renderTable(rows) {
+      const tbody = document.getElementById("forecastTableBody");
+      if (!rows.length) {
+        tbody.innerHTML = '<tr><td colspan="8">Aucune donnée disponible.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = rows
+        .map(
+          (r) => `
+          <tr>
+            <td>${r.distKm.toFixed(1)} km</td>
+            <td>${r.sector}</td>
+            <td>${formatTimeHM(r.eta)}</td>
+            <td>${r.ele !== null ? `${Math.round(r.ele)} m` : "—"}</td>
+            <td>${r.weatherText}</td>
+            <td>${r.temp.toFixed(1)} °C</td>
+            <td>${r.windSpeed.toFixed(1)} km/h ${r.windSector} ${r.windArrow}</td>
+            <td>${r.precip.toFixed(1)} mm</td>
+          </tr>
+        `
+        )
+        .join("");
+    }
+
+    function renderRouteOnly() {
+      if (routePoints.length < 2) return;
+      const speedKmh = getEffectiveSpeedKmh();
+      const totalDist = routePoints[routePoints.length - 1].distKm;
+
+      checkpointRows = [];
+      lastWindAt1Km = [];
+
+      document.getElementById("sumDistance").textContent = `${totalDist.toFixed(1)} km`;
+      document.getElementById("sumElevation").textContent = `${Math.round(routePoints._dPlus || 0)} m`;
+      document.getElementById("sumDuration").textContent = formatDuration(totalDist / speedKmh);
+      document.getElementById("sumMaxWind").textContent = "—";
+
+      renderMap(routePoints, [], []);
+      renderCharts(routePoints, []);
+      renderTable([]);
+    }
+
+    async function recomputeAll() {
+      if (routePoints.length < 2) return;
+
+      const speedKmh = getEffectiveSpeedKmh();
+      const stepKm = parseFloat(stepKmEl.value) || 5;
+      const startDate = new Date(startDateEl.value);
+      if (Number.isNaN(startDate.getTime())) {
+        statusMsgEl.textContent = "Date et heure de départ invalides.";
+        statusMsgEl.className = "status error";
+        return;
+      }
+
+      statusMsgEl.textContent = "Récupération des prévisions météo et des secteurs...";
+      statusMsgEl.className = "status";
+
+      try {
+        const totalDist = routePoints[routePoints.length - 1].distKm;
+        const cps = buildCheckpoints(routePoints, stepKm);
+
+        const oneKmPts = [];
+        for (let d = 0; d < totalDist; d += 1) {
+          oneKmPts.push(interpolateAtDistance(routePoints, Number(d.toFixed(2))));
+        }
+
+        const [cpForecasts, windForecasts, sectors] = await Promise.all([
+          Promise.all(cps.map((p) => fetchForecastForPoint(p))),
+          Promise.all(oneKmPts.map((p) => fetchForecastForPoint(p))),
+          Promise.all(cps.map((p) => resolveEstimatedSector(p.lat, p.lon)))
+        ]);
+
+        let maxWind = 0;
+        const enrichedCps = cps.map((cp, idx) => {
+          const eta = new Date(startDate.getTime() + (cp.distKm / speedKmh) * 3600 * 1000);
+          const hourly = cpForecasts[idx].hourly;
+          const hIdx = closestHourIndex(hourly.time, eta);
+          const temp = hourly.temperature_2m[hIdx];
+          const precip = hourly.precipitation[hIdx];
+          const windSpeed = hourly.wind_speed_10m[hIdx];
+          const windDeg = hourly.wind_direction_10m[hIdx];
+          const wCode = hourly.weather_code[hIdx];
+
+          if (windSpeed > maxWind) maxWind = windSpeed;
+
+          const sectorInfo = windDegToSectorAndArrow(windDeg);
+          return {
+            ...cp,
+            sector: sectors[idx],
+            eta,
+            temp,
+            precip,
+            windSpeed,
+            windSector: sectorInfo.label,
+            windArrow: sectorInfo.arrow,
+            weatherText: wmoToFrench(wCode)
+          };
+        });
+
+        const enrichedWind1Km = oneKmPts.map((p, idx) => {
+          const eta = new Date(startDate.getTime() + (p.distKm / speedKmh) * 3600 * 1000);
+          const hourly = windForecasts[idx].hourly;
+          const hIdx = closestHourIndex(hourly.time, eta);
+          const windSpeed = hourly.wind_speed_10m[hIdx];
+          const windDeg = hourly.wind_direction_10m[hIdx];
+          const sectorInfo = windDegToSectorAndArrow(windDeg);
+          return {
+            lat: p.lat,
+            lon: p.lon,
+            windSpeed,
+            arrow: sectorInfo.arrow,
+            angle: sectorInfo.angle
+          };
+        });
+
+        checkpointRows = enrichedCps;
+
+        document.getElementById("sumDistance").textContent = `${totalDist.toFixed(1)} km`;
+        document.getElementById("sumElevation").textContent = `${Math.round(routePoints._dPlus || 0)} m`;
+        document.getElementById("sumDuration").textContent = formatDuration(totalDist / speedKmh);
+        document.getElementById("sumMaxWind").textContent = `${maxWind.toFixed(1)} km/h`;
+
+        renderMap(routePoints, enrichedCps, enrichedWind1Km);
+        renderCharts(routePoints, enrichedCps);
+        renderTable(enrichedCps);
+
+        statusMsgEl.textContent = `Prévisions mises à jour (${enrichedCps.length} points de passage).`;
+        statusMsgEl.className = "status";
+      } catch (err) {
+        statusMsgEl.textContent = err.message || "Erreur lors du calcul des prévisions.";
+        statusMsgEl.className = "status error";
+      }
+    }
+
+    function escapeXml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function getExportPngFilename() {
+      if (!gpxFileName) return "previsions-trace-gpx.png";
+      const baseName = gpxFileName.replace(/\.[^.]+$/, "") || "previsions-trace-gpx";
+      return `${baseName}.png`;
+    }
+
+    function drawWindArrowOnCanvas(ctx, x, y, windSpeed, angleDeg) {
+      const { lengthPx, strokeWidth, headSize } = getWindArrowGeometry(windSpeed);
+      const halfLen = lengthPx / 2;
+      const yStart = halfLen;
+      const yEnd = -halfLen;
+      const headBaseY = yEnd + headSize * 1.2;
+
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate((angleDeg * Math.PI) / 180);
+
+      ctx.strokeStyle = "#7c3aed";
+      ctx.lineWidth = strokeWidth;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(0, yStart);
+      ctx.lineTo(0, headBaseY);
+      ctx.stroke();
+
+      ctx.fillStyle = "#7c3aed";
+      ctx.beginPath();
+      ctx.moveTo(0, yEnd);
+      ctx.lineTo(-headSize, headBaseY);
+      ctx.lineTo(headSize, headBaseY);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.restore();
+    }
+
+    async function captureOptimalMapDataUrl(targetW, targetH) {
+      const prevCenter = map.getCenter();
+      const prevZoom = map.getZoom();
+
+      if (optimalRouteCenter && optimalRouteZoom !== null) {
+        map.setView(optimalRouteCenter, optimalRouteZoom, { animate: false });
+        renderWindArrowsOnly(lastWindAt1Km);
+        await new Promise((r) => setTimeout(r, 180));
+      }
+
+      const mapEl = document.getElementById("map");
+      const rect = mapEl.getBoundingClientRect();
+      const mapW = Math.max(300, Math.round(rect.width || 900));
+      const mapH = Math.max(200, Math.round(rect.height || targetH));
+
+      const offCanvas = document.createElement("canvas");
+      offCanvas.width = mapW;
+      offCanvas.height = mapH;
+      const ctx = offCanvas.getContext("2d");
+      ctx.fillStyle = "#e2e8f0";
+      ctx.fillRect(0, 0, mapW, mapH);
+
+      const tileImgs = Array.from(mapEl.querySelectorAll(".leaflet-tile-pane img"));
+      await Promise.all(
+        tileImgs.map(
+          (img) =>
+            new Promise((resolve) => {
+              if (!img.src) return resolve();
+              const copy = new Image();
+              copy.crossOrigin = "anonymous";
+              copy.onload = () => {
+                const imgRect = img.getBoundingClientRect();
+                const dx = imgRect.left - rect.left;
+                const dy = imgRect.top - rect.top;
+                const dw = imgRect.width || 256;
+                const dh = imgRect.height || 256;
+                ctx.drawImage(copy, dx, dy, dw, dh);
+                resolve();
+              };
+              copy.onerror = () => resolve();
+              copy.src = img.src;
+            })
+        )
+      );
+
+      if (routePoints.length > 1) {
+        ctx.save();
+        ctx.strokeStyle = "#8b5cf6";
+        ctx.lineWidth = 6;
+        ctx.lineJoin = "round";
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        routePoints.forEach((p, idx) => {
+          const pt = map.latLngToContainerPoint([p.lat, p.lon]);
+          if (idx === 0) ctx.moveTo(pt.x, pt.y);
+          else ctx.lineTo(pt.x, pt.y);
+        });
+        ctx.stroke();
+        ctx.restore();
+
+        const startPt = map.latLngToContainerPoint([routePoints[0].lat, routePoints[0].lon]);
+        const endPt = map.latLngToContainerPoint([
+          routePoints[routePoints.length - 1].lat,
+          routePoints[routePoints.length - 1].lon
+        ]);
+
+        ctx.font = "22px system-ui, sans-serif";
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = "#16a34a";
+        ctx.fillText("⚑", startPt.x, startPt.y - 8);
+        ctx.fillStyle = "#dc2626";
+        ctx.fillText("⚑", endPt.x, endPt.y - 8);
+      }
+
+      checkpointRows.forEach((cp) => {
+        const pt = map.latLngToContainerPoint([cp.lat, cp.lon]);
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
+        ctx.fillStyle = "#111827";
+        ctx.fill();
+        ctx.lineWidth = 2;
+        ctx.strokeStyle = "#ffffff";
+        ctx.stroke();
+      });
+
+      lastWindAt1Km.forEach((w) => {
+        const offsetLatLng = getNonOverlappingLatLng(w);
+        const pt = map.latLngToContainerPoint(offsetLatLng);
+        drawWindArrowOnCanvas(ctx, pt.x, pt.y, w.windSpeed, w.angle || 0);
+      });
+
+      map.setView(prevCenter, prevZoom, { animate: false });
+      renderWindArrowsOnly(lastWindAt1Km);
+
+      const outCanvas = document.createElement("canvas");
+      outCanvas.width = targetW;
+      outCanvas.height = targetH;
+      const outCtx = outCanvas.getContext("2d");
+      outCtx.drawImage(offCanvas, 0, 0, targetW, targetH);
+      return outCanvas.toDataURL("image/png");
+    }
+
+    async function exportResultsAsImage() {
+      if (!routePoints.length) {
+        statusMsgEl.textContent = "Aucune donnée à exporter en image.";
+        statusMsgEl.className = "status error";
+        return;
+      }
+
+      statusMsgEl.textContent = "Génération de l'image...";
+      statusMsgEl.className = "status";
+
+      const width = 1200;
+      const padding = 28;
+      const mapBoxH = 380;
+      const eleChartHeight = 250;
+      const weatherChartHeight = 250;
+      const rowHeight = 32;
+      const tableRowsCount = Math.max(1, checkpointRows.length);
+      const tableBoxH = 56 + tableRowsCount * rowHeight;
+      const totalHeight =
+        padding * 2 + 104 + (mapBoxH + 52) + (eleChartHeight + 52) + (weatherChartHeight + 52) + tableBoxH + 20;
+
+      const mapImgSrc = await captureOptimalMapDataUrl(width - padding * 2 - 32, mapBoxH - 44);
+      const eleImgSrc = elevationChart ? elevationChart.toBase64Image("image/png", 1) : "";
+      const weatherImgSrc = weatherChart ? weatherChart.toBase64Image("image/png", 1) : "";
+
+      const distText = document.getElementById("sumDistance").textContent;
+      const eleText = document.getElementById("sumElevation").textContent;
+      const durText = document.getElementById("sumDuration").textContent;
+      const windText = document.getElementById("sumMaxWind").textContent;
+
+      let yCursor = padding;
+      const cards = [
+        { label: "DISTANCE TOTALE", val: distText },
+        { label: "DÉNIVELÉ POSITIF (D+)", val: eleText },
+        { label: "DURÉE ESTIMÉE", val: durText },
+        { label: "VENT MAXIMAL", val: windText }
+      ];
+
+      const cardW = (width - padding * 2 - 36) / 4;
+      let cardsSvg = "";
+      cards.forEach((c, i) => {
+        const cx = padding + i * (cardW + 12);
+        cardsSvg += `
+          <rect x="${cx}" y="${yCursor}" width="${cardW}" height="82" rx="10" fill="#ffffff" stroke="#e2e8f0"/>
+          <text x="${cx + 14}" y="${yCursor + 26}" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="600">${escapeXml(c.label)}</text>
+          <text x="${cx + 14}" y="${yCursor + 58}" font-family="system-ui, sans-serif" font-size="22" fill="#0f172a" font-weight="700">${escapeXml(c.val)}</text>
+        `;
+      });
+
+      yCursor += 104;
+      let sectionsSvg = `
+        <rect x="${padding}" y="${yCursor}" width="${width - padding * 2}" height="${mapBoxH}" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+        <text x="${padding + 16}" y="${yCursor + 24}" font-family="system-ui, sans-serif" font-size="16" fill="#0f172a" font-weight="700">Carte</text>
+        <image href="${mapImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${width - padding * 2 - 32}" height="${mapBoxH - 44}"/>
+      `;
+      yCursor += mapBoxH + 52;
+
+      if (eleImgSrc) {
+        sectionsSvg += `
+          <rect x="${padding}" y="${yCursor}" width="${width - padding * 2}" height="${eleChartHeight + 36}" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+          <text x="${padding + 16}" y="${yCursor + 24}" font-family="system-ui, sans-serif" font-size="16" fill="#0f172a" font-weight="700">Profil altimétrique</text>
+          <image href="${eleImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${width - padding * 2 - 32}" height="${eleChartHeight - 10}"/>
+        `;
+        yCursor += eleChartHeight + 52;
+      }
+
+      if (weatherImgSrc) {
+        sectionsSvg += `
+          <rect x="${padding}" y="${yCursor}" width="${width - padding * 2}" height="${weatherChartHeight + 36}" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+          <text x="${padding + 16}" y="${yCursor + 24}" font-family="system-ui, sans-serif" font-size="16" fill="#0f172a" font-weight="700">Pluviométrie / Vent</text>
+          <image href="${weatherImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${width - padding * 2 - 32}" height="${weatherChartHeight - 10}"/>
+        `;
+        yCursor += weatherChartHeight + 52;
+      }
+
+      let tableSvg = `
+        <rect x="${padding}" y="${yCursor}" width="${width - padding * 2}" height="${tableBoxH}" rx="12" fill="#ffffff" stroke="#e2e8f0"/>
+        <text x="${padding + 16}" y="${yCursor + 26}" font-family="system-ui, sans-serif" font-size="16" fill="#0f172a" font-weight="700">Points de passage</text>
+      `;
+
+      const colX = [
+        padding + 16,
+        padding + 115,
+        padding + 420,
+        padding + 505,
+        padding + 595,
+        padding + 815,
+        padding + 905,
+        padding + 1055
+      ];
+      const colTitles = ["Distance", "Secteur", "Heure", "Altitude", "Météo", "Temp.", "Vent", "Pluie"];
+
+      const headY = yCursor + 48;
+      colTitles.forEach((t, idx) => {
+        tableSvg += `<text x="${colX[idx]}" y="${headY}" font-family="system-ui, sans-serif" font-size="12" fill="#475569" font-weight="700">${escapeXml(t)}</text>`;
+      });
+
+      if (checkpointRows.length > 0) {
+        checkpointRows.forEach((r, idx) => {
+          const ry = headY + 22 + idx * rowHeight;
+          const vals = [
+            `${r.distKm.toFixed(1)} km`,
+            r.sector,
+            formatTimeHM(r.eta),
+            r.ele !== null ? `${Math.round(r.ele)} m` : "—",
+            r.weatherText,
+            `${r.temp.toFixed(1)} °C`,
+            `${r.windSpeed.toFixed(1)} km/h ${r.windSector} ${r.windArrow}`,
+            `${r.precip.toFixed(1)} mm`
+          ];
+          tableSvg += `<line x1="${padding + 14}" y1="${ry - 14}" x2="${width - padding - 14}" y2="${ry - 14}" stroke="#e2e8f0" stroke-width="1"/>`;
+          vals.forEach((v, cIdx) => {
+            tableSvg += `<text x="${colX[cIdx]}" y="${ry + 4}" font-family="system-ui, sans-serif" font-size="12.5" fill="#0f172a">${escapeXml(v)}</text>`;
+          });
+        });
+      } else {
+        const ry = headY + 22;
+        tableSvg += `<text x="${padding + 16}" y="${ry + 4}" font-family="system-ui, sans-serif" font-size="12.5" fill="#475569">Aucune prévision calculée.</text>`;
+      }
+
+      const svgDoc = `
+        <svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${totalHeight}" viewBox="0 0 ${width} ${totalHeight}">
+          <rect width="100%" height="100%" fill="#f8fafc"/>
+          ${cardsSvg}
+          ${sectionsSvg}
+          ${tableSvg}
+        </svg>
+      `;
+
+      const svgBlob = new Blob([svgDoc], { type: "image/svg+xml;charset=utf-8" });
+      const svgUrl = URL.createObjectURL(svgBlob);
+      const img = new Image();
+      img.onload = () => {
+        const canvas = document.createElement("canvas");
+        canvas.width = width;
+        canvas.height = totalHeight;
+        const ctx = canvas.getContext("2d");
+        ctx.fillStyle = "#f8fafc";
+        ctx.fillRect(0, 0, width, totalHeight);
+        ctx.drawImage(img, 0, 0);
+        URL.revokeObjectURL(svgUrl);
+
+        canvas.toBlob((pngBlob) => {
+          if (!pngBlob) return;
+          const pngUrl = URL.createObjectURL(pngBlob);
+          const a = document.createElement("a");
+          a.href = pngUrl;
+          a.download = getExportPngFilename();
+          a.click();
+          URL.revokeObjectURL(pngUrl);
+          statusMsgEl.textContent = `Image exportée : ${getExportPngFilename()}`;
+          statusMsgEl.className = "status";
+        }, "image/png");
+      };
+      img.src = svgUrl;
+    }
+
+    gpxFileEl.addEventListener("change", async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      gpxFileName = file.name || "";
+      try {
+        const text = await file.text();
+        const { pts, dPlus } = parseGpxText(text);
+        pts._dPlus = dPlus;
+        routePoints = pts;
+        renderRouteOnly();
+        statusMsgEl.textContent = `Fichier « ${gpxFileName} » chargé. Cliquez sur « Actualiser les prévisions ».`;
+        statusMsgEl.className = "status";
+      } catch (err) {
+        statusMsgEl.textContent = err.message || "Impossible de lire le fichier GPX.";
+        statusMsgEl.className = "status error";
+      }
+    });
+
+    updateBtn.addEventListener("click", recomputeAll);
+    exportImgBtn.addEventListener("click", exportResultsAsImage);
+
+    initDefaultDateTime();
+  </script>
+</body>
+</html>
