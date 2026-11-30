@@ -401,6 +401,13 @@
       </section>
 
       <section class="panel">
+        <h2>Profil altimétrique</h2>
+        <div class="chart-box">
+          <canvas id="elevationChart"></canvas>
+        </div>
+      </section>
+
+      <section class="panel">
         <h2>Température</h2>
         <div class="chart-box">
           <canvas id="tempFeelsChart"></canvas>
@@ -418,13 +425,6 @@
         <h2>Précipitations et nuages</h2>
         <div class="chart-box">
           <canvas id="precipCloudChart"></canvas>
-        </div>
-      </section>
-
-      <section class="panel">
-        <h2>Profil altimétrique</h2>
-        <div class="chart-box">
-          <canvas id="elevationChart"></canvas>
         </div>
       </section>
 
@@ -475,8 +475,14 @@
       "#d8b4fe"
     ];
 
+    const DOWNHILL_SLOPE_ZONE = {
+      min: -Infinity,
+      max: 0,
+      color: SLOPE_ZONE_COLORS[0]
+    };
+
     const DEFAULT_SLOPE_ZONES = [
-      { min: -Infinity, max: 0, color: SLOPE_ZONE_COLORS[0] },
+      DOWNHILL_SLOPE_ZONE,
       { min: 0, max: 2, color: SLOPE_ZONE_COLORS[1] },
       { min: 2, max: 5, color: SLOPE_ZONE_COLORS[2] },
       { min: 5, max: 10, color: SLOPE_ZONE_COLORS[3] },
@@ -641,6 +647,11 @@
         .replace(",", ".");
       if (!cleaned) return null;
 
+      const plusMatch = cleaned.match(/^(-?\d+(?:\.\d+)?)\s*\+$/);
+      if (plusMatch) {
+        return { min: parseFloat(plusMatch[1]), max: Infinity };
+      }
+
       const ltMatch = cleaned.match(/^<\s*(-?\d+(?:\.\d+)?)$/);
       if (ltMatch) {
         return { min: -Infinity, max: parseFloat(ltMatch[1]) };
@@ -664,21 +675,23 @@
     }
 
     function parseSlopeZonesFromProps(props) {
-      const zones = [];
+      const zones = [DOWNHILL_SLOPE_ZONE];
+      let foundAny = false;
       for (let i = 1; i <= 20; i++) {
         const key = `slope.zone.${i}`;
         if (Object.prototype.hasOwnProperty.call(props, key)) {
           const interval = parseSingleSlopeInterval(props[key]);
           if (interval) {
+            foundAny = true;
             zones.push({
               min: interval.min,
               max: interval.max,
-              color: SLOPE_ZONE_COLORS[(i - 1) % SLOPE_ZONE_COLORS.length]
+              color: SLOPE_ZONE_COLORS[i % SLOPE_ZONE_COLORS.length]
             });
           }
         }
       }
-      return zones.length > 0 ? zones : null;
+      return foundAny ? zones : null;
     }
 
     function applyConfigToUi() {
@@ -1661,43 +1674,6 @@
       });
     }
 
-    async function captureChartAtExportWidth(chartInstance, targetWidth, targetHeight) {
-      if (!chartInstance) return "";
-      const boxEl = chartInstance.canvas.parentElement;
-      const prevStyle = {
-        position: boxEl.style.position,
-        width: boxEl.style.width,
-        height: boxEl.style.height,
-        maxWidth: boxEl.style.maxWidth
-      };
-
-      // Recalculer et redessiner le graphe à la largeur exacte du tableau sans étirement
-      boxEl.style.position = "fixed";
-      boxEl.style.left = "-99999px";
-      boxEl.style.top = "0px";
-      boxEl.style.width = `${targetWidth}px`;
-      boxEl.style.height = `${targetHeight}px`;
-      boxEl.style.maxWidth = "none";
-
-      chartInstance.resize(targetWidth, targetHeight);
-      chartInstance.update("none");
-      await new Promise((r) => requestAnimationFrame(r));
-
-      const dataUrl = chartInstance.toBase64Image("image/png", 1);
-
-      boxEl.style.position = prevStyle.position;
-      boxEl.style.left = "";
-      boxEl.style.top = "";
-      boxEl.style.width = prevStyle.width;
-      boxEl.style.height = prevStyle.height;
-      boxEl.style.maxWidth = prevStyle.maxWidth;
-
-      chartInstance.resize();
-      chartInstance.update("none");
-
-      return dataUrl;
-    }
-
     function formatTempCell(r) {
       return `${r.temp.toFixed(1)}° C`;
     }
@@ -2087,8 +2063,10 @@
       const panelInnerW = tableWidth - 32;
 
       const mapBoxH = 380;
-      const chartDrawH = 240;
-      const chartCardH = chartDrawH + 46;
+      const tempFeelsChartHeight = 250;
+      const windGustChartHeight = 250;
+      const precipCloudChartHeight = 250;
+      const eleChartHeight = 250;
       const rowHeight = 32;
       const tableRowsCount = Math.max(1, checkpointRows.length);
       const tableBoxH = 56 + tableRowsCount * rowHeight;
@@ -2096,15 +2074,18 @@
         padding * 2 +
         104 +
         (mapBoxH + 52) +
-        (chartCardH + 52) * 4 +
+        (tempFeelsChartHeight + 52) +
+        (windGustChartHeight + 52) +
+        (precipCloudChartHeight + 52) +
+        (eleChartHeight + 52) +
         tableBoxH +
         20;
 
       const mapCapture = await captureOptimalMapDataUrl(panelInnerW, mapBoxH - 44);
-      const tempFeelsImgSrc = await captureChartAtExportWidth(tempFeelsChart, panelInnerW, chartDrawH);
-      const windGustImgSrc = await captureChartAtExportWidth(windGustChart, panelInnerW, chartDrawH);
-      const precipCloudImgSrc = await captureChartAtExportWidth(precipCloudChart, panelInnerW, chartDrawH);
-      const eleImgSrc = await captureChartAtExportWidth(elevationChart, panelInnerW, chartDrawH);
+      const tempFeelsImgSrc = tempFeelsChart ? tempFeelsChart.toBase64Image("image/png", 1) : "";
+      const windGustImgSrc = windGustChart ? windGustChart.toBase64Image("image/png", 1) : "";
+      const precipCloudImgSrc = precipCloudChart ? precipCloudChart.toBase64Image("image/png", 1) : "";
+      const eleImgSrc = elevationChart ? elevationChart.toBase64Image("image/png", 1) : "";
 
       const distText = document.getElementById("sumDistance").textContent;
       const eleText = document.getElementById("sumElevation").textContent;
@@ -2142,38 +2123,38 @@
 
       if (tempFeelsImgSrc) {
         sectionsSvg += `
-          <rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${chartCardH}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
+          <rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${tempFeelsChartHeight + 36}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
           <text x="${padding + 16}" y="${yCursor + 24}" font-family="system-ui, sans-serif" font-size="16" fill="${palette.text}" font-weight="700">Température</text>
-          <image href="${tempFeelsImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${panelInnerW}" height="${chartDrawH}"/>
+          <image href="${tempFeelsImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${panelInnerW}" height="${tempFeelsChartHeight - 10}"/>
         `;
-        yCursor += chartCardH + 52;
+        yCursor += tempFeelsChartHeight + 52;
       }
 
       if (windGustImgSrc) {
         sectionsSvg += `
-          <rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${chartCardH}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
+          <rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${windGustChartHeight + 36}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
           <text x="${padding + 16}" y="${yCursor + 24}" font-family="system-ui, sans-serif" font-size="16" fill="${palette.text}" font-weight="700">Vent</text>
-          <image href="${windGustImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${panelInnerW}" height="${chartDrawH}"/>
+          <image href="${windGustImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${panelInnerW}" height="${windGustChartHeight - 10}"/>
         `;
-        yCursor += chartCardH + 52;
+        yCursor += windGustChartHeight + 52;
       }
 
       if (precipCloudImgSrc) {
         sectionsSvg += `
-          <rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${chartCardH}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
+          <rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${precipCloudChartHeight + 36}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
           <text x="${padding + 16}" y="${yCursor + 24}" font-family="system-ui, sans-serif" font-size="16" fill="${palette.text}" font-weight="700">Précipitations et nuages</text>
-          <image href="${precipCloudImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${panelInnerW}" height="${chartDrawH}"/>
+          <image href="${precipCloudImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${panelInnerW}" height="${precipCloudChartHeight - 10}"/>
         `;
-        yCursor += chartCardH + 52;
+        yCursor += precipCloudChartHeight + 52;
       }
 
       if (eleImgSrc) {
         sectionsSvg += `
-          <rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${chartCardH}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
+          <rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${eleChartHeight + 36}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
           <text x="${padding + 16}" y="${yCursor + 24}" font-family="system-ui, sans-serif" font-size="16" fill="${palette.text}" font-weight="700">Profil altimétrique</text>
-          <image href="${eleImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${panelInnerW}" height="${chartDrawH}"/>
+          <image href="${eleImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${panelInnerW}" height="${eleChartHeight - 10}"/>
         `;
-        yCursor += chartCardH + 52;
+        yCursor += eleChartHeight + 52;
       }
 
       let tableSvg = `
