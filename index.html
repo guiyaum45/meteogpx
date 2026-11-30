@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta id="viewportMeta" name="viewport" content="width=device-width, initial-scale=1.0" />
   <meta name="theme-color" content="#6d28d9" />
   <link rel="shortcut icon" href="/favicon.ico">
   <link rel="icon" sizes="16x16 32x32 48x48 64x64 128x128 192x192" href="/favicon.ico">
@@ -62,6 +62,16 @@
       color: var(--text);
       line-height: 1.45;
       transition: background-color 0.2s ease, color 0.2s ease;
+    }
+
+    body.android-wide {
+      min-width: 1200px;
+      overflow-x: auto;
+    }
+
+    body.android-wide .container {
+      max-width: none;
+      width: 1200px;
     }
 
     .container {
@@ -169,6 +179,30 @@
     .theme-inline select {
       height: 38px;
       font-size: 0.85rem;
+    }
+
+    #androidExpandWrap {
+      display: none;
+      align-items: center;
+      margin-left: 6px;
+    }
+
+    .checkbox-inline {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text);
+      user-select: none;
+    }
+
+    .checkbox-inline input[type="checkbox"] {
+      width: 16px;
+      height: 16px;
+      margin: 0;
+      cursor: pointer;
     }
 
     button {
@@ -370,6 +404,12 @@
               <option value="dark">Sombre</option>
             </select>
           </div>
+          <div id="androidExpandWrap">
+            <label class="checkbox-inline" for="expandDesktopCheckbox">
+              <input id="expandDesktopCheckbox" type="checkbox" />
+              <span>Élargir</span>
+            </label>
+          </div>
         </div>
         <div class="status" id="statusMsg">Chargez un fichier GPX puis cliquez sur « Actualiser les prévisions ».</div>
       </div>
@@ -465,6 +505,7 @@
     const FORECAST_CACHE_TTL_MS = 45 * 60 * 1000;
     const MAX_CONCURRENT_FORECAST_REQUESTS = 3;
     const FORECAST_REQUEST_GAP_MS = 140;
+    const ANDROID_EXPAND_STORAGE_KEY = "meteo_gpx_android_expand_desktop";
 
     const SLOPE_ZONE_COLORS = [
       "#cbd5e1",
@@ -512,6 +553,8 @@
     const updateBtn = document.getElementById("updateBtn");
     const exportImgBtn = document.getElementById("exportImgBtn");
     const themeSelectEl = document.getElementById("themeSelect");
+    const androidExpandWrapEl = document.getElementById("androidExpandWrap");
+    const expandDesktopCheckboxEl = document.getElementById("expandDesktopCheckbox");
     const statusMsgEl = document.getElementById("statusMsg");
 
     let gpxFileName = "";
@@ -537,6 +580,68 @@
     const windLayerGroup = L.layerGroup().addTo(map);
     const placeCache = new Map();
     const forecastCache = new Map();
+
+    function isAndroidDevice() {
+      return /Android/i.test(navigator.userAgent || "");
+    }
+
+    function resizeAllVisuals() {
+      if (map) {
+        map.invalidateSize();
+      }
+      [elevationChart, tempFeelsChart, windGustChart, precipCloudChart].forEach((ch) => {
+        if (ch && typeof ch.resize === "function") {
+          ch.resize();
+        }
+      });
+    }
+
+    function applyAndroidDesktopMode(enabled) {
+      const shouldExpand = isAndroidDevice() && Boolean(enabled);
+      const viewportMeta = document.getElementById("viewportMeta");
+      document.body.classList.toggle("android-wide", shouldExpand);
+
+      if (viewportMeta) {
+        if (shouldExpand) {
+          viewportMeta.setAttribute(
+            "content",
+            "width=1200, initial-scale=0.5, minimum-scale=0.25, maximum-scale=3.0, user-scalable=yes"
+          );
+        } else {
+          viewportMeta.setAttribute("content", "width=device-width, initial-scale=1.0");
+        }
+      }
+
+      if (isAndroidDevice()) {
+        try {
+          localStorage.setItem(ANDROID_EXPAND_STORAGE_KEY, shouldExpand ? "1" : "0");
+        } catch (_) {}
+      }
+
+      requestAnimationFrame(() => {
+        resizeAllVisuals();
+        setTimeout(resizeAllVisuals, 180);
+      });
+    }
+
+    function initAndroidExpandControl() {
+      if (!isAndroidDevice() || !androidExpandWrapEl || !expandDesktopCheckboxEl) {
+        applyAndroidDesktopMode(false);
+        return;
+      }
+
+      androidExpandWrapEl.style.display = "inline-flex";
+      let saved = false;
+      try {
+        saved = localStorage.getItem(ANDROID_EXPAND_STORAGE_KEY) === "1";
+      } catch (_) {}
+      expandDesktopCheckboxEl.checked = saved;
+      applyAndroidDesktopMode(saved);
+
+      expandDesktopCheckboxEl.addEventListener("change", () => {
+        applyAndroidDesktopMode(expandDesktopCheckboxEl.checked);
+      });
+    }
 
     function sleep(ms) {
       return new Promise((resolve) => setTimeout(resolve, ms));
@@ -2252,6 +2357,7 @@
 
     initDefaultDateTime();
     applyConfigToUi();
+    initAndroidExpandControl();
     loadExternalProperties();
   </script>
   <script>
