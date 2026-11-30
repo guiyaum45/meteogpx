@@ -401,13 +401,6 @@
       </section>
 
       <section class="panel">
-        <h2>Profil altimétrique</h2>
-        <div class="chart-box">
-          <canvas id="elevationChart"></canvas>
-        </div>
-      </section>
-
-      <section class="panel">
         <h2>Température</h2>
         <div class="chart-box">
           <canvas id="tempFeelsChart"></canvas>
@@ -425,6 +418,13 @@
         <h2>Précipitations et nuages</h2>
         <div class="chart-box">
           <canvas id="precipCloudChart"></canvas>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Profil altimétrique</h2>
+        <div class="chart-box">
+          <canvas id="elevationChart"></canvas>
         </div>
       </section>
 
@@ -1888,7 +1888,7 @@
       return `${baseName}.png`;
     }
 
-    async function captureOptimalMapDataUrl(targetW, targetH) {
+    async function captureOptimalMapDataUrl(maxBoxW, maxBoxH) {
       const palette = getThemePalette();
       const prevCenter = map.getCenter();
       const prevZoom = map.getZoom();
@@ -1902,7 +1902,7 @@
       const mapEl = document.getElementById("map");
       const rect = mapEl.getBoundingClientRect();
       const mapW = Math.max(300, Math.round(rect.width || 900));
-      const mapH = Math.max(200, Math.round(rect.height || targetH));
+      const mapH = Math.max(200, Math.round(rect.height || 450));
 
       const offCanvas = document.createElement("canvas");
       offCanvas.width = mapW;
@@ -2005,12 +2005,20 @@
       map.setView(prevCenter, prevZoom, { animate: false });
       renderWindArrowsOnly(lastWindAlongRoute);
 
-      const outCanvas = document.createElement("canvas");
-      outCanvas.width = targetW;
-      outCanvas.height = targetH;
-      const outCtx = outCanvas.getContext("2d");
-      outCtx.drawImage(offCanvas, 0, 0, targetW, targetH);
-      return outCanvas.toDataURL("image/png");
+      // Conserver le ratio d'aspect natif de la carte sans étirement
+      const ratio = mapW / mapH;
+      let drawW = maxBoxW;
+      let drawH = drawW / ratio;
+      if (drawH > maxBoxH) {
+        drawH = maxBoxH;
+        drawW = drawH * ratio;
+      }
+
+      return {
+        dataUrl: offCanvas.toDataURL("image/png"),
+        drawW: Math.round(drawW),
+        drawH: Math.round(drawH)
+      };
     }
 
     async function exportResultsAsImage() {
@@ -2024,13 +2032,29 @@
       statusMsgEl.className = "status";
 
       const palette = getThemePalette();
-      const width = 1200;
       const padding = 28;
+      const colXOffsets = [16, 100, 355, 425, 495, 675, 770, 855, 965, 1055];
+      const colTitles = [
+        "Distance",
+        "Secteur",
+        "Heure",
+        "Altitude",
+        "Météo",
+        "Température",
+        "Ressenti",
+        "Vent",
+        "Rafale",
+        "Pluie"
+      ];
+      const tableWidth = 1144;
+      const width = tableWidth + padding * 2;
+      const panelInnerW = tableWidth - 32;
+
       const mapBoxH = 380;
       const tempFeelsChartHeight = 250;
-      const eleChartHeight = 250;
       const windGustChartHeight = 250;
       const precipCloudChartHeight = 250;
+      const eleChartHeight = 250;
       const rowHeight = 32;
       const tableRowsCount = Math.max(1, checkpointRows.length);
       const tableBoxH = 56 + tableRowsCount * rowHeight;
@@ -2038,18 +2062,18 @@
         padding * 2 +
         104 +
         (mapBoxH + 52) +
-        (eleChartHeight + 52) +
         (tempFeelsChartHeight + 52) +
         (windGustChartHeight + 52) +
         (precipCloudChartHeight + 52) +
+        (eleChartHeight + 52) +
         tableBoxH +
         20;
 
-      const mapImgSrc = await captureOptimalMapDataUrl(width - padding * 2 - 32, mapBoxH - 44);
-      const eleImgSrc = elevationChart ? elevationChart.toBase64Image("image/png", 1) : "";
+      const mapCapture = await captureOptimalMapDataUrl(panelInnerW, mapBoxH - 44);
       const tempFeelsImgSrc = tempFeelsChart ? tempFeelsChart.toBase64Image("image/png", 1) : "";
       const windGustImgSrc = windGustChart ? windGustChart.toBase64Image("image/png", 1) : "";
       const precipCloudImgSrc = precipCloudChart ? precipCloudChart.toBase64Image("image/png", 1) : "";
+      const eleImgSrc = elevationChart ? elevationChart.toBase64Image("image/png", 1) : "";
 
       const distText = document.getElementById("sumDistance").textContent;
       const eleText = document.getElementById("sumElevation").textContent;
@@ -2064,7 +2088,7 @@
         { label: "VENT MAXIMAL", val: windText }
       ];
 
-      const cardW = (width - padding * 2 - 36) / 4;
+      const cardW = (tableWidth - 36) / 4;
       let cardsSvg = "";
       cards.forEach((c, i) => {
         const cx = padding + i * (cardW + 12);
@@ -2076,82 +2100,59 @@
       });
 
       yCursor += 104;
+      const mapImgX = padding + 16 + Math.round((panelInnerW - mapCapture.drawW) / 2);
+      const mapImgY = yCursor + 32 + Math.round((mapBoxH - 44 - mapCapture.drawH) / 2);
       let sectionsSvg = `
-        <rect x="${padding}" y="${yCursor}" width="${width - padding * 2}" height="${mapBoxH}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
+        <rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${mapBoxH}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
         <text x="${padding + 16}" y="${yCursor + 24}" font-family="system-ui, sans-serif" font-size="16" fill="${palette.text}" font-weight="700">Carte</text>
-        <image href="${mapImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${width - padding * 2 - 32}" height="${mapBoxH - 44}"/>
+        <image href="${mapCapture.dataUrl}" x="${mapImgX}" y="${mapImgY}" width="${mapCapture.drawW}" height="${mapCapture.drawH}"/>
       `;
       yCursor += mapBoxH + 52;
 
-      if (eleImgSrc) {
-        sectionsSvg += `
-          <rect x="${padding}" y="${yCursor}" width="${width - padding * 2}" height="${eleChartHeight + 36}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
-          <text x="${padding + 16}" y="${yCursor + 24}" font-family="system-ui, sans-serif" font-size="16" fill="${palette.text}" font-weight="700">Profil altimétrique</text>
-          <image href="${eleImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${width - padding * 2 - 32}" height="${eleChartHeight - 10}"/>
-        `;
-        yCursor += eleChartHeight + 52;
-      }
-
       if (tempFeelsImgSrc) {
         sectionsSvg += `
-          <rect x="${padding}" y="${yCursor}" width="${width - padding * 2}" height="${tempFeelsChartHeight + 36}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
+          <rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${tempFeelsChartHeight + 36}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
           <text x="${padding + 16}" y="${yCursor + 24}" font-family="system-ui, sans-serif" font-size="16" fill="${palette.text}" font-weight="700">Température</text>
-          <image href="${tempFeelsImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${width - padding * 2 - 32}" height="${tempFeelsChartHeight - 10}"/>
+          <image href="${tempFeelsImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${panelInnerW}" height="${tempFeelsChartHeight - 10}" preserveAspectRatio="none"/>
         `;
         yCursor += tempFeelsChartHeight + 52;
       }
 
       if (windGustImgSrc) {
         sectionsSvg += `
-          <rect x="${padding}" y="${yCursor}" width="${width - padding * 2}" height="${windGustChartHeight + 36}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
+          <rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${windGustChartHeight + 36}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
           <text x="${padding + 16}" y="${yCursor + 24}" font-family="system-ui, sans-serif" font-size="16" fill="${palette.text}" font-weight="700">Vent</text>
-          <image href="${windGustImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${width - padding * 2 - 32}" height="${windGustChartHeight - 10}"/>
+          <image href="${windGustImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${panelInnerW}" height="${windGustChartHeight - 10}" preserveAspectRatio="none"/>
         `;
         yCursor += windGustChartHeight + 52;
       }
 
       if (precipCloudImgSrc) {
         sectionsSvg += `
-          <rect x="${padding}" y="${yCursor}" width="${width - padding * 2}" height="${precipCloudChartHeight + 36}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
+          <rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${precipCloudChartHeight + 36}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
           <text x="${padding + 16}" y="${yCursor + 24}" font-family="system-ui, sans-serif" font-size="16" fill="${palette.text}" font-weight="700">Précipitations et nuages</text>
-          <image href="${precipCloudImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${width - padding * 2 - 32}" height="${precipCloudChartHeight - 10}"/>
+          <image href="${precipCloudImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${panelInnerW}" height="${precipCloudChartHeight - 10}" preserveAspectRatio="none"/>
         `;
         yCursor += precipCloudChartHeight + 52;
       }
 
+      if (eleImgSrc) {
+        sectionsSvg += `
+          <rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${eleChartHeight + 36}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
+          <text x="${padding + 16}" y="${yCursor + 24}" font-family="system-ui, sans-serif" font-size="16" fill="${palette.text}" font-weight="700">Profil altimétrique</text>
+          <image href="${eleImgSrc}" x="${padding + 16}" y="${yCursor + 32}" width="${panelInnerW}" height="${eleChartHeight - 10}" preserveAspectRatio="none"/>
+        `;
+        yCursor += eleChartHeight + 52;
+      }
+
       let tableSvg = `
-        <rect x="${padding}" y="${yCursor}" width="${width - padding * 2}" height="${tableBoxH}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
+        <rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${tableBoxH}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
         <text x="${padding + 16}" y="${yCursor + 26}" font-family="system-ui, sans-serif" font-size="16" fill="${palette.text}" font-weight="700">Points de passage</text>
       `;
 
-      const colX = [
-        padding + 16,
-        padding + 100,
-        padding + 355,
-        padding + 425,
-        padding + 495,
-        padding + 675,
-        padding + 770,
-        padding + 855,
-        padding + 965,
-        padding + 1055
-      ];
-      const colTitles = [
-        "Distance",
-        "Secteur",
-        "Heure",
-        "Altitude",
-        "Météo",
-        "Température",
-        "Ressenti",
-        "Vent",
-        "Rafale",
-        "Pluie"
-      ];
-
       const headY = yCursor + 48;
       colTitles.forEach((t, idx) => {
-        tableSvg += `<text x="${colX[idx]}" y="${headY}" font-family="system-ui, sans-serif" font-size="12" fill="${palette.muted}" font-weight="700">${escapeXml(t)}</text>`;
+        tableSvg += `<text x="${padding + colXOffsets[idx]}" y="${headY}" font-family="system-ui, sans-serif" font-size="12" fill="${palette.muted}" font-weight="700">${escapeXml(t)}</text>`;
       });
 
       if (checkpointRows.length > 0) {
@@ -2169,9 +2170,9 @@
             formatGustCell(r),
             `${r.precip.toFixed(1)} mm`
           ];
-          tableSvg += `<line x1="${padding + 14}" y1="${ry - 14}" x2="${width - padding - 14}" y2="${ry - 14}" stroke="${palette.border}" stroke-width="1"/>`;
+          tableSvg += `<line x1="${padding + 14}" y1="${ry - 14}" x2="${padding + tableWidth - 14}" y2="${ry - 14}" stroke="${palette.border}" stroke-width="1"/>`;
           vals.forEach((v, cIdx) => {
-            tableSvg += `<text x="${colX[cIdx]}" y="${ry + 4}" font-family="system-ui, sans-serif" font-size="12.5" fill="${palette.text}">${escapeXml(v)}</text>`;
+            tableSvg += `<text x="${padding + colXOffsets[cIdx]}" y="${ry + 4}" font-family="system-ui, sans-serif" font-size="12.5" fill="${palette.text}">${escapeXml(v)}</text>`;
           });
         });
       } else {
