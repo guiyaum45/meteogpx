@@ -2145,6 +2145,12 @@
         return;
       }
 
+      if (isAndroidDevice() && !expandDesktopCheckboxEl?.checked) {
+        statusMsgEl.textContent = "« Élargir » doit être coché pour exporter en image.";
+        statusMsgEl.className = "status error";
+        return;
+      }
+
       statusMsgEl.textContent = "Génération de l'image...";
       statusMsgEl.className = "status";
 
