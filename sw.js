@@ -1,4 +1,4 @@
-const CACHE_NAME = "meteo-gpx-v1.03";
+const CACHE_NAME = "meteo-gpx-v1.04";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./config.properties"];
 
 self.addEventListener("install", event => {

@@ -407,7 +407,7 @@
           <div id="androidExpandWrap">
             <label class="checkbox-inline" for="expandDesktopCheckbox">
               <input id="expandDesktopCheckbox" type="checkbox" />
-              <span>Élargir</span>
+              <span>Zoom</span>
             </label>
           </div>
         </div>
@@ -616,6 +616,10 @@
         try {
           localStorage.setItem(ANDROID_EXPAND_STORAGE_KEY, shouldExpand ? "1" : "0");
         } catch (_) {}
+      }
+
+	  if (routePoints.length >= 2) {
+        renderCharts(routePoints);
       }
 
       requestAnimationFrame(() => {
@@ -1382,8 +1386,17 @@
       grad.addColorStop(1, bottomColor);
       return grad;
     }
+	
+	function areChartTooltipsEnabled() {
+      const isZoomChecked = Boolean(expandDesktopCheckboxEl && expandDesktopCheckboxEl.checked);
+      if (isAndroidDevice() && !isZoomChecked) {
+        return false;
+      }
+      return true;
+    }
 
     function renderCharts(pts) {
+	  const tooltipsEnabled = areChartTooltipsEnabled();
       const palette = getThemePalette();
       const labels = pts.map((p) => Number(p.distKm.toFixed(1)));
       const elevations = pts.map((p) => (p.ele !== null ? Number(p.ele.toFixed(1)) : null));
@@ -1427,6 +1440,7 @@
           plugins: {
             legend: { display: false },
             tooltip: {
+			  enabled: tooltipsEnabled,
               displayColors: false,
               backgroundColor: palette.surface,
               titleColor: palette.text,
