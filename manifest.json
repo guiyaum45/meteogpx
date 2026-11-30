@@ -6,7 +6,6 @@
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#0f172a",
-  "version": "1.01",
   "icons": [
     {
       "src": "favicon-256.png",
