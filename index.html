@@ -988,15 +988,20 @@
         : parseSpeedFromPace(appConfig.defaultPaceMinKm) || appConfig.defaultSpeedKmh;
     }
 
+    function updateEstimatedDuration() {
+      if (routePoints.length < 2) return;
+      const totalDist = routePoints[routePoints.length - 1].distKm;
+      document.getElementById("sumDuration").textContent = formatDuration(
+        totalDist / getEffectiveSpeedKmh()
+      );
+    }
+
     metricModeEl.addEventListener("change", () => {
       applyMetricDefaults();
-      if (routePoints.length > 1) {
-        const totalDist = routePoints[routePoints.length - 1].distKm;
-        document.getElementById("sumDuration").textContent = formatDuration(
-          totalDist / getEffectiveSpeedKmh()
-        );
-      }
+      updateEstimatedDuration();
     });
+
+    metricValueEl.addEventListener("input", updateEstimatedDuration);
 
     const toRad = (d) => (d * Math.PI) / 180;
     const toDeg = (r) => (r * 180) / Math.PI;
