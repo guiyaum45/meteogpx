@@ -1619,17 +1619,24 @@
       });
     }
 
-    // Pente (%) lissée : écart d'altitude sur une fenêtre centrée sur chaque point
-    function getSlopeSeries(profilePts) {
-      const totalDist = profilePts[profilePts.length - 1].distKm;
-      const half = Math.min(1, Math.max(0.1, totalDist / 160));
+    // Gain d'altitude cumulé (m), calculé comme le D+ sur la trace complète puis relevé
+    // aux distances du profil : la dernière valeur correspond au D+ affiché
+    function getElevationGainSeries(pts, profilePts) {
+      const cumGain = [0];
+      for (let i = 1; i < pts.length; i++) {
+        const gain =
+          pts[i].ele !== null && pts[i - 1].ele !== null && pts[i].ele > pts[i - 1].ele
+            ? pts[i].ele - pts[i - 1].ele
+            : 0;
+        cumGain.push(cumGain[i - 1] + gain);
+      }
+
+      let j = 1;
       return profilePts.map((p) => {
-        const d1 = Math.max(0, p.distKm - half);
-        const d2 = Math.min(totalDist, p.distKm + half);
-        const e1 = interpolateAtDistance(profilePts, d1).ele;
-        const e2 = interpolateAtDistance(profilePts, d2).ele;
-        if (e1 === null || e2 === null || d2 <= d1) return 0;
-        return Number((((e2 - e1) / ((d2 - d1) * 1000)) * 100).toFixed(1));
+        while (j < pts.length - 1 && pts[j].distKm < p.distKm) j++;
+        const span = pts[j].distKm - pts[j - 1].distKm;
+        const t = span > 0 ? Math.min(1, Math.max(0, (p.distKm - pts[j - 1].distKm) / span)) : 1;
+        return Math.round(cumGain[j - 1] + (cumGain[j] - cumGain[j - 1]) * t);
       });
     }
 
@@ -1641,7 +1648,7 @@
       const labels = profilePts.map((p) => Number(p.distKm.toFixed(1)));
       const elevations = profilePts.map((p) => (p.ele !== null ? Number(p.ele.toFixed(1)) : null));
 
-      const slopesPct = getSlopeSeries(profilePts);
+      const gains = getElevationGainSeries(pts, profilePts);
       const segmentColors = [];
       for (let i = 1; i < pts.length; i++) {
         const dDistM = (pts[i].distKm - pts[i - 1].distKm) * 1000;
@@ -1670,7 +1677,7 @@
                   tension: 0.15
                 }
               : areaDataset("Altitude", elevations, COLORS_ORANGE, 1),
-            areaDataset("Pente (%)", slopesPct, COLORS_VIOLET, 2, { yAxisID: "ySlope" })
+            areaDataset("Gain d'altitude (m)", gains, COLORS_VIOLET, 2, { yAxisID: "yGain" })
           ]
         },
         options: {
@@ -1688,7 +1695,7 @@
                 const idx = ctx.dataIndex;
                 const altText =
                   elevations[idx] !== null ? `Altitude : ${elevations[idx].toFixed(1)} m` : "Altitude : —";
-                return [altText, `Pente : ${slopesPct[idx].toFixed(1)} %`];
+                return [altText, `Gain d'altitude : ${gains[idx]} m`];
               }
             })
           },
@@ -1698,8 +1705,12 @@
               ...distanceAxis(palette)
             },
             y: axisOptions(palette, "Altitude (m)"),
-            ySlope: {
-              ...axisOptions(palette, "Pente (%)", { type: "linear", position: "right" }),
+            yGain: {
+              ...axisOptions(palette, "Gain d'altitude (m)", {
+                type: "linear",
+                position: "right",
+                beginAtZero: true
+              }),
               grid: { drawOnChartArea: false, color: palette.gridColor }
             }
           }
