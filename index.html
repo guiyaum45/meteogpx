@@ -149,6 +149,32 @@
       font-size: 0.82rem;
     }
 
+    .stepper {
+      display: flex;
+    }
+
+    .stepper input[type="text"] {
+      flex: 1;
+      min-width: 0;
+      text-align: center;
+      border-radius: 0;
+    }
+
+    .stepper button {
+      width: 40px;
+      padding: 0;
+      font-size: 1.15rem;
+      flex: none;
+    }
+
+    .stepper button:first-child {
+      border-radius: 8px 0 0 8px;
+    }
+
+    .stepper button:last-child {
+      border-radius: 0 8px 8px 0;
+    }
+
     .actions-row {
       display: flex;
       flex-wrap: wrap;
@@ -373,7 +399,11 @@
 
         <div class="field">
           <label id="metricValueLabel" for="metricValue">km/h</label>
-          <input type="text" id="metricValue" value="20" />
+          <div class="stepper">
+            <button type="button" id="metricMinus" aria-label="Diminuer">−</button>
+            <input type="text" id="metricValue" value="20" inputmode="decimal" />
+            <button type="button" id="metricPlus" aria-label="Augmenter">+</button>
+          </div>
         </div>
 
         <div class="field">
@@ -504,12 +534,12 @@
     const ANDROID_EXPAND_STORAGE_KEY = "meteo_gpx_android_expand_desktop";
 
     const SLOPE_ZONE_COLORS = [
-      "#cbd5e1",
-      "#86efac",
-      "#fde047",
-      "#fdba74",
-      "#fca5a5",
-      "#d8b4fe"
+      "#64748b",
+      "#22c55e",
+      "#eab308",
+      "#f97316",
+      "#ef4444",
+      "#a855f7"
     ];
 
     const DOWNHILL_SLOPE_ZONE = {
@@ -532,11 +562,13 @@
       stepKmDefault: 5,
       defaultSpeedKmh: 20,
       defaultPaceMinKm: "5:30",
+      speedStepKmh: 0.5,
+      paceStepSec: 5, // pas de l'allure, lu depuis "pace.step.minkm" (ex. 0:05)
       routeTraceColor: WIND_CURVE_COLOR,
       checkpointColor: "#111827",
       uiTheme: "auto",
-      directionArrowStepKm: 13,
-      windArrowStepKm: 5.5,
+      directionArrowStepKm: 50, // un chevron environ tous les 50 km
+      windArrowStepKm: 7, // une flèche de vent environ tous les 7 km
       slopeZones: DEFAULT_SLOPE_ZONES,
       // Clé CARTO (carte sombre) : ici ou via "carto.api.key" dans config.properties
       cartoApiKey: ""
@@ -918,6 +950,7 @@
 
         [
           ["default.speed.kmh", "defaultSpeedKmh"],
+          ["speed.step.kmh", "speedStepKmh"],
           ["direction.arrow.step.km", "directionArrowStepKm"],
           ["wind.arrow.step.km", "windArrowStepKm"]
         ].forEach(([key, field]) => {
@@ -935,6 +968,11 @@
 
         if (props["carto.api.key"]) {
           appConfig.cartoApiKey = props["carto.api.key"];
+        }
+
+        const paceStepSec = paceToSeconds(props["pace.step.minkm"]);
+        if (paceStepSec) {
+          appConfig.paceStepSec = paceStepSec;
         }
 
         const themeVal = props["ui.theme"]?.toLowerCase();
@@ -959,23 +997,50 @@
       startDateEl.value = now.toISOString().slice(0, 16);
     }
 
-    function parseSpeedFromPace(paceStr) {
+    // "5:30", "5,30" ou "5.5" (minutes décimales) -> secondes, ou null si invalide
+    function paceToSeconds(paceStr) {
       const cleaned = String(paceStr || "").trim().replace(",", ":");
       let totalSeconds = 0;
       if (cleaned.includes(":")) {
         const parts = cleaned.split(":");
-        const mins = parseFloat(parts[0]) || 0;
-        const secs = parseFloat(parts[1]) || 0;
-        totalSeconds = mins * 60 + secs;
+        totalSeconds = (parseFloat(parts[0]) || 0) * 60 + (parseFloat(parts[1]) || 0);
       } else {
         const minsFloat = parseFloat(cleaned);
         if (!Number.isNaN(minsFloat) && minsFloat > 0) {
           totalSeconds = minsFloat * 60;
         }
       }
-      if (totalSeconds <= 0) return null;
-      return 3600 / totalSeconds;
+      return totalSeconds > 0 ? totalSeconds : null;
     }
+
+    function parseSpeedFromPace(paceStr) {
+      const totalSeconds = paceToSeconds(paceStr);
+      return totalSeconds ? 3600 / totalSeconds : null;
+    }
+
+    function formatPace(totalSeconds) {
+      const rounded = Math.round(totalSeconds);
+      return `${Math.floor(rounded / 60)}:${String(rounded % 60).padStart(2, "0")}`;
+    }
+
+    // Boutons - / + : pas en km/h (vitesse) ou en secondes par km (allure)
+    function stepMetricValue(direction) {
+      if (metricModeEl.value === "pace") {
+        const step = appConfig.paceStepSec;
+        const current =
+          paceToSeconds(metricValueEl.value) ?? paceToSeconds(appConfig.defaultPaceMinKm) ?? 330;
+        metricValueEl.value = formatPace(Math.max(step, current + direction * step));
+      } else {
+        const step = appConfig.speedStepKmh;
+        const parsed = parseFloat(String(metricValueEl.value).replace(",", "."));
+        const current = Number.isFinite(parsed) && parsed > 0 ? parsed : appConfig.defaultSpeedKmh;
+        metricValueEl.value = String(Number(Math.max(step, current + direction * step).toFixed(2)));
+      }
+      updateEstimatedDuration();
+    }
+
+    document.getElementById("metricMinus").addEventListener("click", () => stepMetricValue(-1));
+    document.getElementById("metricPlus").addEventListener("click", () => stepMetricValue(1));
 
     function getEffectiveSpeedKmh() {
       if (metricModeEl.value === "speed") {
@@ -1069,6 +1134,31 @@
       }
 
       return { pts, dPlus };
+    }
+
+    // Nombre de symboles = 1 + longueur / pas, puis répartition régulière et centrée
+    function getArrowCount(totalDist, stepKm, fallbackKm) {
+      const step = Number(stepKm) > 0 ? Number(stepKm) : fallbackKm;
+      return 1 + Math.round(totalDist / step);
+    }
+
+    function getWindArrowDistances(totalDist) {
+      const count = getArrowCount(totalDist, appConfig.windArrowStepKm, 7);
+      return Array.from({ length: count }, (_, i) => (totalDist * (i + 0.5)) / count);
+    }
+
+    // Chevrons centrés, calés sur le milieu de deux flèches de vent voisines pour ne pas se superposer
+    function getDirectionArrowDistances(totalDist) {
+      const count = getArrowCount(totalDist, appConfig.directionArrowStepKm, 50);
+      const windCount = getArrowCount(totalDist, appConfig.windArrowStepKm, 7);
+      const windGap = totalDist / windCount;
+      const result = new Set();
+      for (let i = 0; i < count; i++) {
+        const d = (totalDist * (i + 0.5)) / count;
+        const k = Math.min(windCount - 1, Math.max(1, Math.round(d / windGap)));
+        result.add(windCount > 1 ? k * windGap : d);
+      }
+      return [...result];
     }
 
     function interpolateAtDistance(pts, targetKm) {
@@ -1375,8 +1465,7 @@
       }).addTo(routeLayerGroup);
 
       const totalDist = pts[pts.length - 1].distKm;
-      const dirStepKm = Number(appConfig.directionArrowStepKm) > 0 ? Number(appConfig.directionArrowStepKm) : 13;
-      for (let d = dirStepKm; d < totalDist; d += dirStepKm) {
+      getDirectionArrowDistances(totalDist).forEach((d) => {
         const p1 = interpolateAtDistance(pts, d);
         const p2 = interpolateAtDistance(pts, Math.min(totalDist, d + 0.08));
         const brng = bearingDeg(p1.lat, p1.lon, p2.lat, p2.lon);
@@ -1384,7 +1473,7 @@
           interactive: false,
           icon: createInlineDirectionArrowIcon(brng)
         }).addTo(routeLayerGroup);
-      }
+      });
 
       intermediateCheckpoints(checkpoints, totalDist).forEach((cp) => {
         L.circleMarker([cp.lat, cp.lon], {
@@ -1426,8 +1515,13 @@
       return grad;
     }
 	
-    function areChartTooltipsEnabled() {
+    // Sur Android sans « Zoom » : pas d'infobulles, et profil d'une seule couleur
+    function isAndroidFullFeatures() {
       return !isAndroidDevice() || Boolean(expandDesktopCheckboxEl?.checked);
+    }
+
+    function areChartTooltipsEnabled() {
+      return isAndroidFullFeatures();
     }
 
     const COLORS_ORANGE = ["#f97316", "rgba(249, 115, 22, 0.55)", "rgba(253, 186, 116, 0.14)"];
@@ -1513,6 +1607,7 @@
 
     function renderCharts(pts) {
       const tooltipsEnabled = areChartTooltipsEnabled();
+      const slopeColored = isAndroidFullFeatures();
       const palette = getThemePalette();
       const labels = pts.map((p) => Number(p.distKm.toFixed(1)));
       const elevations = pts.map((p) => (p.ele !== null ? Number(p.ele.toFixed(1)) : null));
@@ -1536,10 +1631,12 @@
             {
               label: "Altitude",
               data: elevations,
-              borderColor: palette.muted,
-              segment: {
-                borderColor: (ctx) => segmentColors[ctx.p0DataIndex] || palette.muted
-              },
+              borderColor: slopeColored ? palette.muted : COLORS_ORANGE[0],
+              ...(slopeColored && {
+                segment: {
+                  borderColor: (ctx) => segmentColors[ctx.p0DataIndex] || palette.muted
+                }
+              }),
               borderWidth: 3.5,
               pointRadius: 0,
               fill: false,
@@ -1738,11 +1835,9 @@
         const cps = buildCheckpoints(routePoints, stepKm);
         const smooth5KmPts = buildCheckpoints(routePoints, 5);
 
-        const windStepKm = Number(appConfig.windArrowStepKm) > 0 ? Number(appConfig.windArrowStepKm) : 5.5;
-        const windSamplePts = [];
-        for (let d = windStepKm; d < totalDist; d += windStepKm) {
-          windSamplePts.push(interpolateAtDistance(routePoints, Number(d.toFixed(2))));
-        }
+        const windSamplePts = getWindArrowDistances(totalDist).map((d) =>
+          interpolateAtDistance(routePoints, d)
+        );
 
         const allForecasts = await fetchForecastsForPoints(
           [...cps, ...smooth5KmPts, ...windSamplePts],

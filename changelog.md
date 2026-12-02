@@ -1,0 +1,38 @@
+# Changelog
+# Added : nouvelles fonctionnalités.
+# Changed : modifications de fonctionnalités existantes.
+# Deprecated : fonctionnalités bientôt supprimées.
+# Removed : fonctionnalités retirées dans cette version.
+# Fixed : corrections de bugs.
+# Security : correctifs liés à des vulnérabilités.
+
+Toutes les modifications notables de ce projet sont documentées dans ce fichier.
+Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et ce projet adhère au [Semantic Versioning](https://semver.org/).
+
+## [1.05] - 2026-12-02
+
+### Changed
+- Numeric Stepper pour la valeur de vitesse moyenne / allure.
+- Optimisation des pas pour l'affichage des chevrons des directions et des flèches pour le vent.
+- Pour android, le profil altimétrique est monochrome sans le zoom.
+
+## [1.04] - 2026-12-01
+
+### Added
+- En mode sombre, utlisation de CartoDB, avec ajout de la clé API dans la config.
+
+### Fixed
+- Pour android, le tootip sur les graphes a été optimisé (bindPopup plutôt que bindTooltip)
+
+## [1.03] - 2026-11-30
+
+### Added
+- Ajout du bouton Zoom pour élargir les graphes (passage en mode ordinateur) pour optimiser l'export en image.
+
+## [1.02] - 2026-11-30
+
+### Changed
+- Déplacement du Profil altimétrique au dessus des Points de passage.
+
+### Fixed
+- Pour android, plus de tooltip sur les graphes si la vue n'est pas élargie (Zoom)
