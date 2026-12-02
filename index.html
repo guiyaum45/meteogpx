@@ -1605,12 +1605,27 @@
       };
     }
 
+    // Profil allégé et lissé (Android sans « Zoom ») : ~80 points répartis sur la distance,
+    // puis moyenne glissante sur 3 points
+    function getSmoothedProfile(pts, count = 80) {
+      const totalDist = pts[pts.length - 1].distKm;
+      const sampled = Array.from({ length: count }, (_, i) =>
+        interpolateAtDistance(pts, (totalDist * i) / (count - 1))
+      );
+      return sampled.map((p, i) => {
+        const near = [sampled[i - 1], p, sampled[i + 1]].filter((q) => q && q.ele !== null);
+        const ele = near.length ? near.reduce((sum, q) => sum + q.ele, 0) / near.length : null;
+        return { distKm: p.distKm, ele };
+      });
+    }
+
     function renderCharts(pts) {
       const tooltipsEnabled = areChartTooltipsEnabled();
       const slopeColored = isAndroidFullFeatures();
       const palette = getThemePalette();
-      const labels = pts.map((p) => Number(p.distKm.toFixed(1)));
-      const elevations = pts.map((p) => (p.ele !== null ? Number(p.ele.toFixed(1)) : null));
+      const profilePts = slopeColored ? pts : getSmoothedProfile(pts);
+      const labels = profilePts.map((p) => Number(p.distKm.toFixed(1)));
+      const elevations = profilePts.map((p) => (p.ele !== null ? Number(p.ele.toFixed(1)) : null));
 
       const slopesPct = new Array(pts.length).fill(0);
       const segmentColors = [];
@@ -1628,20 +1643,20 @@
         data: {
           labels,
           datasets: [
-            {
-              label: "Altitude",
-              data: elevations,
-              borderColor: slopeColored ? palette.muted : COLORS_ORANGE[0],
-              ...(slopeColored && {
-                segment: {
-                  borderColor: (ctx) => segmentColors[ctx.p0DataIndex] || palette.muted
+            slopeColored
+              ? {
+                  label: "Altitude",
+                  data: elevations,
+                  borderColor: palette.muted,
+                  segment: {
+                    borderColor: (ctx) => segmentColors[ctx.p0DataIndex] || palette.muted
+                  },
+                  borderWidth: 3.5,
+                  pointRadius: 0,
+                  fill: false,
+                  tension: 0.15
                 }
-              }),
-              borderWidth: 3.5,
-              pointRadius: 0,
-              fill: false,
-              tension: 0.15
-            }
+              : areaDataset("Altitude", elevations, COLORS_ORANGE, 1)
           ]
         },
         options: {
