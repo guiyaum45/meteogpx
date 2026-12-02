@@ -64,16 +64,6 @@
       transition: background-color 0.2s ease, color 0.2s ease;
     }
 
-    body.android-wide {
-      min-width: 1200px;
-      overflow-x: auto;
-    }
-
-    body.android-wide .container {
-      max-width: none;
-      width: 1200px;
-    }
-
     .container {
       max-width: 1280px;
       margin: 0 auto;
@@ -205,30 +195,6 @@
     .theme-inline select {
       height: 38px;
       font-size: 0.85rem;
-    }
-
-    #androidExpandWrap {
-      display: none;
-      align-items: center;
-      margin-left: 6px;
-    }
-
-    .checkbox-inline {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      cursor: pointer;
-      font-size: 0.85rem;
-      font-weight: 600;
-      color: var(--text);
-      user-select: none;
-    }
-
-    .checkbox-inline input[type="checkbox"] {
-      width: 16px;
-      height: 16px;
-      margin: 0;
-      cursor: pointer;
     }
 
     button {
@@ -429,12 +395,6 @@
               <option value="dark">Sombre</option>
             </select>
           </div>
-          <div id="androidExpandWrap">
-            <label class="checkbox-inline" for="expandDesktopCheckbox">
-              <input id="expandDesktopCheckbox" type="checkbox" />
-              <span>Zoom</span>
-            </label>
-          </div>
         </div>
         <div class="status" id="statusMsg">Chargez un fichier GPX puis cliquez sur « Actualiser les prévisions ».</div>
       </div>
@@ -530,8 +490,9 @@
     const FORECAST_CACHE_TTL_MS = 45 * 60 * 1000;
     const MAX_CONCURRENT_FORECAST_REQUESTS = 3;
     const FORECAST_REQUEST_GAP_MS = 140;
-    const TOUCH_TOOLTIP_HIDE_MS = 1500;
-    const ANDROID_EXPAND_STORAGE_KEY = "meteo_gpx_android_expand_desktop";
+    // Largeur de mise en page utilisée pour l'export sur Android (équivalent de l'ancien mode « Zoom »)
+    const EXPORT_VIEW_WIDTH = 1200;
+    const EXPORT_PANEL_INNER_W = EXPORT_VIEW_WIDTH - 66; // marges du conteneur et du panneau
 
     const appConfig = {
       stepKmOptions: [2, 5, 10, 20],
@@ -558,8 +519,6 @@
     const updateBtn = document.getElementById("updateBtn");
     const exportImgBtn = document.getElementById("exportImgBtn");
     const themeSelectEl = document.getElementById("themeSelect");
-    const androidExpandWrapEl = document.getElementById("androidExpandWrap");
-    const expandDesktopCheckboxEl = document.getElementById("expandDesktopCheckbox");
     const statusMsgEl = document.getElementById("statusMsg");
 
     let gpxFileName = "";
@@ -575,11 +534,11 @@
     let precipCloudChart = null;
 
     const map = L.map("map", { preferCanvas: true }).setView([46.6, 2.4], 6);
-    const osmTileLayer = L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
-      maxZoom: 19,
-      crossOrigin: true,
-      attribution: "&copy; OpenStreetMap"
-    }).addTo(map);
+    const OSM_TILE_SPEC = {
+      url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+      options: { maxZoom: 19, crossOrigin: true, attribution: "&copy; OpenStreetMap" }
+    };
+    const osmTileLayer = L.tileLayer(OSM_TILE_SPEC.url, OSM_TILE_SPEC.options).addTo(map);
 
     let cartoTileLayer = null;
 
@@ -590,58 +549,6 @@
 
     function isAndroidDevice() {
       return /Android/i.test(navigator.userAgent || "");
-    }
-
-    function resizeAllVisuals() {
-      map.invalidateSize();
-      [elevationChart, tempFeelsChart, windGustChart, precipCloudChart].forEach((ch) => ch?.resize?.());
-    }
-
-    function applyAndroidDesktopMode(enabled) {
-      const shouldExpand = isAndroidDevice() && Boolean(enabled);
-      const viewportMeta = document.getElementById("viewportMeta");
-      document.body.classList.toggle("android-wide", shouldExpand);
-
-      viewportMeta?.setAttribute(
-        "content",
-        shouldExpand
-          ? "width=1200, initial-scale=0.5, minimum-scale=0.25, maximum-scale=3.0, user-scalable=yes"
-          : "width=device-width, initial-scale=1.0"
-      );
-
-      if (isAndroidDevice()) {
-        try {
-          localStorage.setItem(ANDROID_EXPAND_STORAGE_KEY, shouldExpand ? "1" : "0");
-        } catch (_) {}
-      }
-
-	  if (routePoints.length >= 2) {
-        renderCharts(routePoints);
-      }
-
-      requestAnimationFrame(() => {
-        resizeAllVisuals();
-        setTimeout(resizeAllVisuals, 180);
-      });
-    }
-
-    function initAndroidExpandControl() {
-      if (!isAndroidDevice() || !androidExpandWrapEl || !expandDesktopCheckboxEl) {
-        applyAndroidDesktopMode(false);
-        return;
-      }
-
-      androidExpandWrapEl.style.display = "inline-flex";
-      let saved = false;
-      try {
-        saved = localStorage.getItem(ANDROID_EXPAND_STORAGE_KEY) === "1";
-      } catch (_) {}
-      expandDesktopCheckboxEl.checked = saved;
-      applyAndroidDesktopMode(saved);
-
-      expandDesktopCheckboxEl.addEventListener("change", () => {
-        applyAndroidDesktopMode(expandDesktopCheckboxEl.checked);
-      });
     }
 
     function sleep(ms) {
@@ -715,20 +622,32 @@
       return WIND_SECTORS.findIndex((s) => s.arrow === arrow) * 45;
     }
 
+    function shouldUseCarto() {
+      return Boolean(appConfig.cartoApiKey) && getResolvedTheme(appConfig.uiTheme) === "dark";
+    }
+
+    function getCartoTileSpec() {
+      return {
+        url: `https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(appConfig.cartoApiKey)}`,
+        options: {
+          maxZoom: 19,
+          crossOrigin: true,
+          attribution: "&copy; OpenStreetMap contributors, &copy; CARTO"
+        }
+      };
+    }
+
+    function getActiveTileSpec() {
+      return shouldUseCarto() ? getCartoTileSpec() : OSM_TILE_SPEC;
+    }
+
     // Carte CARTO sombre si le thème est sombre et la clé renseignée, sinon OpenStreetMap
     function updateBaseLayer() {
-      const useCarto =
-        Boolean(appConfig.cartoApiKey) && getResolvedTheme(appConfig.uiTheme) === "dark";
+      const useCarto = shouldUseCarto();
 
       if (useCarto && !cartoTileLayer) {
-        cartoTileLayer = L.tileLayer(
-          `https://basemaps.cartocdn.com/rastertiles/dark_all/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(appConfig.cartoApiKey)}`,
-          {
-            maxZoom: 19,
-            crossOrigin: true,
-            attribution: "&copy; OpenStreetMap contributors, &copy; CARTO"
-          }
-        );
+        const spec = getCartoTileSpec();
+        cartoTileLayer = L.tileLayer(spec.url, spec.options);
       }
 
       const wanted = useCarto ? cartoTileLayer : osmTileLayer;
@@ -1291,17 +1210,17 @@
       });
     }
 
-    function getOptimalRouteZoomAndCenter(bounds, padPx = [12, 12]) {
-      const containerSize = map.getSize();
+    function getOptimalRouteZoomAndCenter(bounds, padPx = [12, 12], m = map) {
+      const containerSize = m.getSize();
       const availW = Math.max(120, containerSize.x - padPx[0] * 2);
       const availH = Math.max(120, containerSize.y - padPx[1] * 2);
       const ne = bounds.getNorthEast();
       const sw = bounds.getSouthWest();
 
-      let chosenZoom = map.getBoundsZoom(bounds, false, L.point(padPx[0], padPx[1]));
-      for (let z = map.getMaxZoom(); z >= 1; z--) {
-        const pNe = map.project(ne, z);
-        const pSw = map.project(sw, z);
+      let chosenZoom = m.getBoundsZoom(bounds, false, L.point(padPx[0], padPx[1]));
+      for (let z = m.getMaxZoom(); z >= 1; z--) {
+        const pNe = m.project(ne, z);
+        const pSw = m.project(sw, z);
         const spanW = Math.abs(pNe.x - pSw.x);
         const spanH = Math.abs(pNe.y - pSw.y);
         if (spanW <= availW && spanH <= availH) {
@@ -1313,9 +1232,8 @@
     }
 
     // Flèches de vent affichées (hors départ), communes à la carte et à l'export
-    // Flèches de vent affichées (hors départ), communes à la carte et à l'export
-    function forEachWindArrow(windAlongRoute, callback) {
-      const zoomScale = 1 + Math.min(0.35, Math.max(0, (map.getZoom() - 12) * 0.05));
+    function forEachWindArrow(windAlongRoute, callback, m = map) {
+      const zoomScale = 1 + Math.min(0.35, Math.max(0, (m.getZoom() - 12) * 0.05));
       windAlongRoute
         .filter((w) => Number(w.distKm) > 0.01)
         .forEach((w) => {
@@ -1417,13 +1335,9 @@
       return grad;
     }
 	
-    // Sur Android sans « Zoom » : pas d'infobulles
-    function isAndroidFullFeatures() {
-      return !isAndroidDevice() || Boolean(expandDesktopCheckboxEl?.checked);
-    }
-
+    // Pas d'infobulles sur Android
     function areChartTooltipsEnabled() {
-      return isAndroidFullFeatures();
+      return !isAndroidDevice();
     }
 
     const COLORS_ORANGE = ["#f97316", "rgba(249, 115, 22, 0.55)", "rgba(253, 186, 116, 0.14)"];
@@ -1542,8 +1456,7 @@
       });
     }
 
-    function renderCharts(pts) {
-      const tooltipsEnabled = areChartTooltipsEnabled();
+    function buildChartConfigs(pts, tooltipsEnabled) {
       const palette = getThemePalette();
       const profilePts = getSmoothedProfile(pts);
       const labels = profilePts.map((p) => Number(p.distKm.toFixed(1)));
@@ -1551,7 +1464,7 @@
 
       const gains = getElevationGainSeries(pts, profilePts);
 
-      elevationChart = replaceChart(elevationChart, "elevationChart", {
+      const elevationConfig = {
         type: "line",
         data: {
           labels,
@@ -1595,79 +1508,109 @@
             }
           }
         }
-      });
+      };
 
       const smoothLabels = smooth5KmRows.map((r) => `${r.distKm.toFixed(1)} km`);
       const series = (field, digits = 1) =>
         smooth5KmRows.map((r) => Number(r[field].toFixed(digits)));
 
-      tempFeelsChart = replaceChart(
-        tempFeelsChart,
-        "tempFeelsChart",
-        areaChartConfig(
-          palette,
-          tooltipsEnabled,
-          smoothLabels,
-          [
-            areaDataset("Ressenti", series("feelsLike"), COLORS_ORANGE, 2),
-            areaDataset("Température", series("temp"), COLORS_VIOLET, 1)
-          ],
-          (ctx) => `${ctx.dataset.label} : ${Number(ctx.parsed.y).toFixed(1)} °C`,
-          { y: axisOptions(palette, "Température (°C)") }
-        )
+      const tempFeelsChartConfig = areaChartConfig(
+        palette,
+        tooltipsEnabled,
+        smoothLabels,
+        [
+          areaDataset("Ressenti", series("feelsLike"), COLORS_ORANGE, 2),
+          areaDataset("Température", series("temp"), COLORS_VIOLET, 1)
+        ],
+        (ctx) => `${ctx.dataset.label} : ${Number(ctx.parsed.y).toFixed(1)} °C`,
+        { y: axisOptions(palette, "Température (°C)") }
       );
 
-      windGustChart = replaceChart(
-        windGustChart,
-        "windGustChart",
-        areaChartConfig(
-          palette,
-          tooltipsEnabled,
-          smoothLabels,
-          [
-            areaDataset("Rafale de vent", series("windGust"), COLORS_ORANGE, 2),
-            areaDataset("Vent", series("windSpeed"), COLORS_VIOLET, 1)
-          ],
-          (ctx) => `${ctx.dataset.label} : ${Number(ctx.parsed.y).toFixed(1)} km/h`,
-          { y: axisOptions(palette, "Vitesse (km/h)", { beginAtZero: true }) }
-        )
+      const windGustChartConfig = areaChartConfig(
+        palette,
+        tooltipsEnabled,
+        smoothLabels,
+        [
+          areaDataset("Rafale de vent", series("windGust"), COLORS_ORANGE, 2),
+          areaDataset("Vent", series("windSpeed"), COLORS_VIOLET, 1)
+        ],
+        (ctx) => `${ctx.dataset.label} : ${Number(ctx.parsed.y).toFixed(1)} km/h`,
+        { y: axisOptions(palette, "Vitesse (km/h)", { beginAtZero: true }) }
       );
 
-      precipCloudChart = replaceChart(
-        precipCloudChart,
-        "precipCloudChart",
-        areaChartConfig(
-          palette,
-          tooltipsEnabled,
-          smoothLabels,
-          [
-            areaDataset("Couverture nuageuse (%)", series("cloudCover", 0), COLORS_CLOUD, 3, { yAxisID: "yPct" }),
-            areaDataset("Intensité (mm)", series("precipMm"), COLORS_RAIN, 2, { yAxisID: "yMm" }),
-            areaDataset("Probabilité (%)", series("precipProb", 0), COLORS_VIOLET, 1, { yAxisID: "yPct" })
-          ],
-          (ctx) =>
-            ctx.dataset.yAxisID === "yMm"
-              ? `Intensité : ${Number(ctx.parsed.y).toFixed(1)} mm`
-              : `${ctx.dataset.label} : ${Math.round(Number(ctx.parsed.y))} %`,
-          {
-            yPct: axisOptions(palette, "Pourcentage (%)", {
+      const precipCloudChartConfig = areaChartConfig(
+        palette,
+        tooltipsEnabled,
+        smoothLabels,
+        [
+          areaDataset("Couverture nuageuse (%)", series("cloudCover", 0), COLORS_CLOUD, 3, { yAxisID: "yPct" }),
+          areaDataset("Intensité (mm)", series("precipMm"), COLORS_RAIN, 2, { yAxisID: "yMm" }),
+          areaDataset("Probabilité (%)", series("precipProb", 0), COLORS_VIOLET, 1, { yAxisID: "yPct" })
+        ],
+        (ctx) =>
+          ctx.dataset.yAxisID === "yMm"
+            ? `Intensité : ${Number(ctx.parsed.y).toFixed(1)} mm`
+            : `${ctx.dataset.label} : ${Math.round(Number(ctx.parsed.y))} %`,
+        {
+          yPct: axisOptions(palette, "Pourcentage (%)", {
+            type: "linear",
+            position: "left",
+            min: 0,
+            max: 100
+          }),
+          yMm: {
+            ...axisOptions(palette, "Intensité (mm)", {
               type: "linear",
-              position: "left",
-              min: 0,
-              max: 100
+              position: "right",
+              beginAtZero: true,
+              suggestedMax: 5
             }),
-            yMm: {
-              ...axisOptions(palette, "Intensité (mm)", {
-                type: "linear",
-                position: "right",
-                beginAtZero: true,
-                suggestedMax: 5
-              }),
-              grid: { drawOnChartArea: false, color: palette.gridColor }
-            }
+            grid: { drawOnChartArea: false, color: palette.gridColor }
           }
-        )
+        }
       );
+
+      return {
+        elevationChart: elevationConfig,
+        tempFeelsChart: tempFeelsChartConfig,
+        windGustChart: windGustChartConfig,
+        precipCloudChart: precipCloudChartConfig
+      };
+    }
+
+    function renderCharts(pts) {
+      const configs = buildChartConfigs(pts, areChartTooltipsEnabled());
+      elevationChart = replaceChart(elevationChart, "elevationChart", configs.elevationChart);
+      tempFeelsChart = replaceChart(tempFeelsChart, "tempFeelsChart", configs.tempFeelsChart);
+      windGustChart = replaceChart(windGustChart, "windGustChart", configs.windGustChart);
+      precipCloudChart = replaceChart(precipCloudChart, "precipCloudChart", configs.precipCloudChart);
+    }
+
+    // Graphiques de l'export sur Android : rendus hors écran à la taille du mode « zoom »,
+    // sans infobulles, sans toucher aux graphiques affichés
+    function renderExportChartImages() {
+      const host = document.createElement("div");
+      host.style.cssText = `position:fixed;left:-10000px;top:0;width:${EXPORT_PANEL_INNER_W}px;`;
+      document.body.appendChild(host);
+      try {
+        return Object.fromEntries(
+          Object.entries(buildChartConfigs(routePoints, false)).map(([id, config]) => {
+            const box = document.createElement("div");
+            box.style.cssText = "position:relative;width:100%;height:290px;";
+            const canvas = document.createElement("canvas");
+            box.appendChild(canvas);
+            host.appendChild(box);
+
+            config.options = { ...config.options, animation: false, devicePixelRatio: 2, events: [] };
+            const chart = new Chart(canvas, config);
+            const src = chart.toBase64Image("image/png", 1);
+            chart.destroy();
+            return [id, src];
+          })
+        );
+      } finally {
+        host.remove();
+      }
     }
 
     const formatTemp = (value) => `${value.toFixed(1)}° C`;
@@ -1853,18 +1796,65 @@
       return `${baseName}.png`;
     }
 
-    async function captureOptimalMapDataUrl(maxBoxW, maxBoxH) {
-      const palette = getThemePalette();
-      const prevCenter = map.getCenter();
-      const prevZoom = map.getZoom();
+    // Carte invisible à la taille du mode « zoom » (1134 × 450 px), pour l'export sur Android
+    async function createExportMap() {
+      const host = document.createElement("div");
+      host.style.cssText = `position:fixed;left:-10000px;top:0;width:${EXPORT_PANEL_INNER_W}px;height:450px;`;
+      document.body.appendChild(host);
 
-      if (optimalRouteCenter && optimalRouteZoom !== null) {
-        map.setView(optimalRouteCenter, optimalRouteZoom, { animate: false });
-        renderWindArrowsOnly(lastWindAlongRoute);
-        await sleep(180);
+      const exportMap = L.map(host, {
+        maxZoom: 19,
+        zoomControl: false,
+        attributionControl: false,
+        fadeAnimation: false,
+        zoomAnimation: false,
+        markerZoomAnimation: false
+      });
+      const bounds = L.latLngBounds(routePoints.map((p) => [p.lat, p.lon]));
+      exportMap.setView(bounds.getCenter(), 10, { animate: false });
+      const optimal = getOptimalRouteZoomAndCenter(bounds, [12, 12], exportMap);
+      exportMap.setView(optimal.center, optimal.zoom, { animate: false });
+
+      const spec = getActiveTileSpec();
+      const tiles = L.tileLayer(spec.url, spec.options);
+      const tilesLoaded = new Promise((resolve) => {
+        tiles.once("load", resolve);
+        setTimeout(resolve, 8000);
+      });
+      tiles.addTo(exportMap);
+      await tilesLoaded;
+
+      return { map: exportMap, host };
+    }
+
+    async function captureOptimalMapDataUrl(maxBoxW, maxBoxH) {
+      if (isAndroidDevice()) {
+        const exportMap = await createExportMap();
+        try {
+          return await drawMapCapture(exportMap.map, exportMap.host, maxBoxW, maxBoxH);
+        } finally {
+          exportMap.map.remove();
+          exportMap.host.remove();
+        }
       }
 
-      const mapEl = document.getElementById("map");
+      const prevCenter = map.getCenter();
+      const prevZoom = map.getZoom();
+      try {
+        if (optimalRouteCenter && optimalRouteZoom !== null) {
+          map.setView(optimalRouteCenter, optimalRouteZoom, { animate: false });
+          renderWindArrowsOnly(lastWindAlongRoute);
+          await sleep(180);
+        }
+        return await drawMapCapture(map, document.getElementById("map"), maxBoxW, maxBoxH);
+      } finally {
+        map.setView(prevCenter, prevZoom, { animate: false });
+        renderWindArrowsOnly(lastWindAlongRoute);
+      }
+    }
+
+    async function drawMapCapture(m, mapEl, maxBoxW, maxBoxH) {
+      const palette = getThemePalette();
       const rect = mapEl.getBoundingClientRect();
       const mapW = Math.max(300, Math.round(rect.width || 900));
       const mapH = Math.max(200, Math.round(rect.height || 450));
@@ -1912,15 +1902,15 @@
         ctx.lineCap = "round";
         ctx.beginPath();
         routePoints.forEach((p, idx) => {
-          const pt = map.latLngToContainerPoint([p.lat, p.lon]);
+          const pt = m.latLngToContainerPoint([p.lat, p.lon]);
           if (idx === 0) ctx.moveTo(pt.x, pt.y);
           else ctx.lineTo(pt.x, pt.y);
         });
         ctx.stroke();
         ctx.restore();
 
-        const startPt = map.latLngToContainerPoint([routePoints[0].lat, routePoints[0].lon]);
-        const endPt = map.latLngToContainerPoint([
+        const startPt = m.latLngToContainerPoint([routePoints[0].lat, routePoints[0].lon]);
+        const endPt = m.latLngToContainerPoint([
           routePoints[routePoints.length - 1].lat,
           routePoints[routePoints.length - 1].lon
         ]);
@@ -1936,7 +1926,7 @@
 
       const totalDist = routePoints.length > 0 ? routePoints[routePoints.length - 1].distKm : 0;
       intermediateCheckpoints(checkpointRows, totalDist).forEach((cp) => {
-        const pt = map.latLngToContainerPoint([cp.lat, cp.lon]);
+        const pt = m.latLngToContainerPoint([cp.lat, cp.lon]);
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
         ctx.fillStyle = appConfig.checkpointColor;
@@ -1947,7 +1937,7 @@
       });
 
       forEachWindArrow(lastWindAlongRoute, (w, path, angle) => {
-        const pt = map.latLngToContainerPoint([w.lat, w.lon]);
+        const pt = m.latLngToContainerPoint([w.lat, w.lon]);
         const shape = new Path2D(path);
         ctx.save();
         ctx.translate(pt.x, pt.y);
@@ -1958,10 +1948,7 @@
         ctx.fillStyle = WIND_ARROW_COLOR;
         ctx.fill(shape);
         ctx.restore();
-      });
-
-      map.setView(prevCenter, prevZoom, { animate: false });
-      renderWindArrowsOnly(lastWindAlongRoute);
+      }, m);
 
       const ratio = mapW / mapH;
       let drawW = maxBoxW;
@@ -1981,11 +1968,6 @@
     async function exportResultsAsImage() {
       if (!routePoints.length) {
         setStatus("Aucune donnée à exporter en image.", true);
-        return;
-      }
-
-      if (isAndroidDevice() && !expandDesktopCheckboxEl?.checked) {
-        setStatus("« Zoom » doit être coché pour exporter en image.", true);
         return;
       }
 
@@ -2024,12 +2006,16 @@
         20;
 
       const mapCapture = await captureOptimalMapDataUrl(panelInnerW, mapBoxH - 44);
+      const exportCharts = isAndroidDevice() ? renderExportChartImages() : null;
       const chartImages = [
-        ["Température", tempFeelsChart],
-        ["Vent", windGustChart],
-        ["Précipitations et nuages", precipCloudChart],
-        ["Profil altimétrique", elevationChart]
-      ].map(([title, chart]) => ({ title, src: chart ? chart.toBase64Image("image/png", 1) : "" }));
+        ["Température", "tempFeelsChart", tempFeelsChart],
+        ["Vent", "windGustChart", windGustChart],
+        ["Précipitations et nuages", "precipCloudChart", precipCloudChart],
+        ["Profil altimétrique", "elevationChart", elevationChart]
+      ].map(([title, id, chart]) => ({
+        title,
+        src: exportCharts ? exportCharts[id] : chart ? chart.toBase64Image("image/png", 1) : ""
+      }));
 
       let yCursor = padding;
       const cards = [
@@ -2152,33 +2138,11 @@
       }
     });
 
-    // Sur Android, aucun "mouseout" ne suit le doigt levé : on le simule après un court délai
-    function initTouchTooltipAutoHide(canvasId) {
-      const canvas = document.getElementById(canvasId);
-      let timer;
-      const cancel = () => clearTimeout(timer);
-      const schedule = () => {
-        cancel();
-        timer = setTimeout(
-          () => canvas.dispatchEvent(new MouseEvent("mouseout")),
-          TOUCH_TOOLTIP_HIDE_MS
-        );
-      };
-      canvas.addEventListener("touchstart", cancel, { passive: true });
-      canvas.addEventListener("touchend", schedule, { passive: true });
-      canvas.addEventListener("touchcancel", schedule, { passive: true });
-    }
-
-    if (isAndroidDevice()) {
-      ["tempFeelsChart", "windGustChart", "precipCloudChart"].forEach(initTouchTooltipAutoHide);
-    }
-
     updateBtn.addEventListener("click", recomputeAll);
     exportImgBtn.addEventListener("click", exportResultsAsImage);
 
     initDefaultDateTime();
     applyConfigToUi();
-    initAndroidExpandControl();
     loadExternalProperties();
   </script>
   <script>
