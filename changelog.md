@@ -11,10 +11,13 @@ Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) 
 
 ## [1.05] - 2026-12-02
 
+### Added
+- Ajout d'une série 'Gain d'altitude' sur le graphe de Profil altimétrique.
+
 ### Changed
 - Numeric Stepper pour la valeur de vitesse moyenne / allure.
 - Optimisation des pas pour l'affichage des chevrons des directions et des flèches pour le vent.
-- Pour android, le profil altimétrique est monochrome sans le zoom.
+- La série Altitude du Profil altimétrique devient monochrome. Elle est lissée.
 
 ## [1.04] - 2026-12-01
 
