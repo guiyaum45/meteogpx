@@ -9,6 +9,17 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et ce projet adhère au [Semantic Versioning](https://semver.org/).
 
+## [1.06] - 2026-12-03
+
+### Changed
+- Changement visuel pour les flèches indiquant la direction du vent.
+- Les intervalles de point de passage sont différents pour vitesse et allure.
+- Changement visuel pour le départ et l'arrivée.
+- Optimisation du zoom initial de la carte sur Android.
+
+### Removed
+- Le bouton Zoom a disparu, le mode 'Version ordinateur' est recalculé pour être utilisé lors de l'export de l'image.
+
 ## [1.05] - 2026-12-02
 
 ### Added
