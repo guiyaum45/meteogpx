@@ -1,5 +1,5 @@
 const PREFIX = "meteo-gpx-";
-const CACHE = PREFIX + "v1.05";
+const CACHE = PREFIX + "v1.06";
 const ASSETS = ["./", "./index.html", "./manifest.json", "./config.properties"];
 
 self.addEventListener('install', event => {
