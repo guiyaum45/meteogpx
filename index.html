@@ -1196,6 +1196,14 @@
       });
     }
 
+    // Cadre la carte avec un zoom fractionnaire : Leaflet arrondit sinon le zoom à l'entier
+    function setFittedView(m, center, zoom) {
+      const previousSnap = m.options.zoomSnap;
+      m.options.zoomSnap = 0.1;
+      m.setView(center, zoom, { animate: false });
+      m.options.zoomSnap = previousSnap;
+    }
+
     function getOptimalRouteZoomAndCenter(bounds, padPx = [12, 12], m = map) {
       const containerSize = m.getSize();
       const availW = Math.max(120, containerSize.x - padPx[0] * 2);
@@ -1203,8 +1211,10 @@
       const ne = bounds.getNorthEast();
       const sw = bounds.getSouthWest();
 
+      // Zoom au dixième près (et non entier) pour que la trace remplisse au mieux la carte
       let chosenZoom = m.getBoundsZoom(bounds, false, L.point(padPx[0], padPx[1]));
-      for (let z = m.getMaxZoom(); z >= 1; z--) {
+      for (let tenth = Math.round(m.getMaxZoom() * 10); tenth >= 10; tenth--) {
+        const z = tenth / 10;
         const pNe = m.project(ne, z);
         const pSw = m.project(sw, z);
         const spanW = Math.abs(pNe.x - pSw.x);
@@ -1320,7 +1330,7 @@
       addEndpointMarkers(pts);
 
       const optimal = getOptimalRouteZoomAndCenter(polyline.getBounds(), [12, 12]);
-      map.setView(optimal.center, optimal.zoom, { animate: false });
+      setFittedView(map, optimal.center, optimal.zoom);
       renderWindArrowsOnly(windAlongRoute);
       setTimeout(() => map.invalidateSize(), 120);
     }
@@ -1813,7 +1823,7 @@
       const bounds = L.latLngBounds(routePoints.map((p) => [p.lat, p.lon]));
       exportMap.setView(bounds.getCenter(), 10, { animate: false });
       const optimal = getOptimalRouteZoomAndCenter(bounds, [12, 12], exportMap);
-      exportMap.setView(optimal.center, optimal.zoom, { animate: false });
+      setFittedView(exportMap, optimal.center, optimal.zoom);
 
       const spec = getActiveTileSpec();
       const tiles = L.tileLayer(spec.url, spec.options);
