@@ -28,8 +28,8 @@
       --border: #e2e8f0;
       --text: #0f172a;
       --muted: #475569;
-      --trace-color: #a78bfa;
-      --checkpoint-color: #111827;
+      --trace-color: #f97316;
+      --checkpoint-color: #8b5cf6;
       --wind-arrow-color: #ffffff;
       --shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
       --error: #b91c1c;
@@ -466,7 +466,6 @@
   </div>
 
   <script>
-    const WIND_CURVE_COLOR = "#a78bfa";
     const WIND_ARROW_COLOR = "#ffffff";
     const OUTLINE_BLACK = "#000000";
     const FORECAST_CACHE_TTL_MS = 45 * 60 * 1000;
@@ -481,8 +480,8 @@
       defaultPaceMinKm: "5:30",
       speedStepKmh: 0.5,
       paceStepSec: 5, // pas de l'allure, lu depuis "pace.step.minkm" (ex. 0:05)
-      routeTraceColor: WIND_CURVE_COLOR,
-      checkpointColor: "#111827",
+      routeTraceColor: "#f97316",
+      checkpointColor: "#8b5cf6",
       uiTheme: "auto",
       directionArrowStepKm: 50, // un chevron environ tous les 50 km
       windArrowStepKm: 7, // une flèche de vent environ tous les 7 km
@@ -561,12 +560,12 @@
     // Taille des flèches : [vent en km/h, longueur en px, épaisseur en px].
     // Interpolation linéaire entre les paliers : peu d'écart de 7 à 9, net de 9 à 15.
     const WIND_ARROW_SCALE = [
-      [0, 13.5, 1.65],
-      [7, 16.5, 1.95],
+      [0, 13.5, 1.8],
+      [7, 16.5, 2.0],
       [9, 18, 2.2],
-      [15, 30, 4.55],
-      [25, 36, 5.85],
-      [40, 43.5, 7.15]
+      [15, 30, 3.2],
+      [25, 36, 3.7],
+      [40, 43.5, 4.3]
     ];
 
     function getWindArrowSize(windSpeed, zoomScale = 1) {
@@ -586,14 +585,13 @@
       return { length: length * zoomScale, width: width * zoomScale };
     }
 
-    // Contour d'une flèche vers le haut, centrée en (0, 0) : commun à la carte et à l'export
+    // Tracé d'une flèche vers le haut à pointe ouverte, centré en (0, 0), à dessiner en trait
+    // arrondi d'épaisseur `width` : commun à la carte et à l'export
     function getWindArrowPath({ length, width }) {
-      const top = -length / 2;
-      const bottom = length / 2;
-      const neck = top + Math.min(width * 2, length * 0.5);
-      const head = width * 1.35;
-      const shaft = width / 2;
-      return `M0 ${top}L${head} ${neck}H${shaft}V${bottom}H${-shaft}V${neck}H${-head}Z`;
+      const top = -length / 2 + width / 2;
+      const bottom = length / 2 - width / 2;
+      const barb = (length - width) * 0.38;
+      return `M0 ${bottom}L0 ${top}M${-barb} ${top + barb}L0 ${top}L${barb} ${top + barb}`;
     }
 
     // Même orientation que le caractère affiché dans le tableau
@@ -1225,8 +1223,8 @@
       windAlongRoute
         .filter((w) => Number(w.distKm) > 0.01)
         .forEach((w) => {
-          const path = getWindArrowPath(getWindArrowSize(w.windSpeed, zoomScale));
-          callback(w, path, getWindArrowAngle(w.arrow));
+          const size = getWindArrowSize(w.windSpeed, zoomScale);
+          callback(w, getWindArrowPath(size), getWindArrowAngle(w.arrow), size.width);
         });
     }
 
@@ -1236,11 +1234,11 @@
 
     function renderWindArrowsOnly(windAlongRoute) {
       windLayerGroup.clearLayers();
-      forEachWindArrow(windAlongRoute, (w, path, angle) => {
+      forEachWindArrow(windAlongRoute, (w, path, angle, width) => {
         L.marker([w.lat, w.lon], {
           interactive: false,
           icon: L.divIcon({
-            html: `<svg class="wind-arrow-badge" width="84" height="84" viewBox="-42 -42 84 84"><path d="${path}" transform="rotate(${angle})" fill="${WIND_ARROW_COLOR}"/></svg>`,
+            html: `<svg class="wind-arrow-badge" width="84" height="84" viewBox="-42 -42 84 84"><path d="${path}" transform="rotate(${angle})" fill="none" stroke="${WIND_ARROW_COLOR}" stroke-width="${width.toFixed(2)}" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
             iconSize: [84, 84],
             iconAnchor: [42, 42]
           })
@@ -1256,24 +1254,22 @@
     function getEndpoints(pts) {
       const first = pts[0];
       const last = pts[pts.length - 1];
-      const endpoints = [{ pt: first, label: "Départ", color: START_POINT_COLOR }];
+      const endpoints = [{ pt: first, color: START_POINT_COLOR }];
       if (haversineKm(first.lat, first.lon, last.lat, last.lon) >= SAME_POINT_MAX_KM) {
-        endpoints.push({ pt: last, label: "Arrivée", color: END_POINT_COLOR });
+        endpoints.push({ pt: last, color: END_POINT_COLOR });
       }
       return endpoints;
     }
 
     function addEndpointMarkers(pts) {
-      getEndpoints(pts).forEach(({ pt, label, color }) => {
+      getEndpoints(pts).forEach(({ pt, color }) => {
         L.circleMarker([pt.lat, pt.lon], {
           radius: 6,
           color: OUTLINE_BLACK,
           weight: 2,
           fillColor: color,
           fillOpacity: 1
-        })
-          .bindPopup(`${label} (${pt.distKm.toFixed(1)} km)`)
-          .addTo(routeLayerGroup);
+        }).addTo(routeLayerGroup);
       });
     }
 
@@ -1344,8 +1340,7 @@
 
     const COLORS_ORANGE = ["#f97316", "rgba(249, 115, 22, 0.55)", "rgba(253, 186, 116, 0.14)"];
     const COLORS_VIOLET = ["#8b5cf6", "rgba(139, 92, 246, 0.62)", "rgba(196, 181, 253, 0.18)"];
-    const COLORS_CLOUD = ["#94a3b8", "rgba(148, 163, 184, 0.52)", "rgba(203, 213, 225, 0.14)"];
-    const COLORS_RAIN = ["#f97316", "rgba(249, 115, 22, 0.58)", "rgba(253, 186, 116, 0.15)"];
+    const COLORS_GRAY = ["#94a3b8", "rgba(148, 163, 184, 0.52)", "rgba(203, 213, 225, 0.14)"];
 
     function areaDataset(label, data, [borderColor, topColor, bottomColor], order, extra) {
       return {
@@ -1548,8 +1543,8 @@
         tooltipsEnabled,
         smoothLabels,
         [
-          areaDataset("Couverture nuageuse (%)", series("cloudCover", 0), COLORS_CLOUD, 3, { yAxisID: "yPct" }),
-          areaDataset("Intensité (mm)", series("precipMm"), COLORS_RAIN, 2, { yAxisID: "yMm" }),
+          areaDataset("Couverture nuageuse (%)", series("cloudCover", 0), COLORS_GRAY, 3, { yAxisID: "yPct" }),
+          areaDataset("Intensité (mm)", series("precipMm"), COLORS_ORANGE, 2, { yAxisID: "yMm" }),
           areaDataset("Probabilité (%)", series("precipProb", 0), COLORS_VIOLET, 1, { yAxisID: "yPct" })
         ],
         (ctx) =>
@@ -1944,7 +1939,7 @@
         });
       }
 
-      forEachWindArrow(lastWindAlongRoute, (w, path, angle) => {
+      forEachWindArrow(lastWindAlongRoute, (w, path, angle, width) => {
         const pt = m.latLngToContainerPoint([w.lat, w.lon]);
         const shape = new Path2D(path);
         ctx.save();
@@ -1953,8 +1948,11 @@
         ctx.shadowColor = "rgba(15, 23, 42, 0.75)";
         ctx.shadowBlur = 4;
         ctx.shadowOffsetY = 1;
-        ctx.fillStyle = WIND_ARROW_COLOR;
-        ctx.fill(shape);
+        ctx.lineWidth = width;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        ctx.strokeStyle = WIND_ARROW_COLOR;
+        ctx.stroke(shape);
         ctx.restore();
       }, m);
 
