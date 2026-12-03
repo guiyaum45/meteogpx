@@ -111,6 +111,10 @@
       color: var(--muted);
     }
 
+    [hidden] {
+      display: none !important;
+    }
+
     select,
     input[type="text"],
     input[type="datetime-local"],
@@ -322,24 +326,6 @@
       pointer-events: none;
     }
 
-    .flag-badge {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 22px;
-      line-height: 1;
-      user-select: none;
-    }
-
-    .flag-start {
-      color: #16a34a;
-      filter: drop-shadow(0 0 2px #ffffff) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
-    }
-
-    .flag-end {
-      color: #dc2626;
-      filter: drop-shadow(0 0 2px #ffffff) drop-shadow(0 1px 2px rgba(0, 0, 0, 0.35));
-    }
   </style>
 </head>
 <body>
@@ -373,13 +359,9 @@
         </div>
 
         <div class="field">
-          <label for="stepKm">Prévision tous les kms</label>
-          <select id="stepKm">
-            <option value="2">2</option>
-            <option value="5" selected>5</option>
-            <option value="10">10</option>
-            <option value="20">20</option>
-          </select>
+          <label id="stepKmLabel" for="stepKmText">Prévision tous les kms</label>
+          <select id="stepKm" hidden></select>
+          <input type="text" id="stepKmText" value="5" inputmode="decimal" />
         </div>
       </div>
 
@@ -490,13 +472,11 @@
     const FORECAST_CACHE_TTL_MS = 45 * 60 * 1000;
     const MAX_CONCURRENT_FORECAST_REQUESTS = 3;
     const FORECAST_REQUEST_GAP_MS = 140;
-    // Largeur de mise en page utilisée pour l'export sur Android (équivalent de l'ancien mode « Zoom »)
-    const EXPORT_VIEW_WIDTH = 1200;
-    const EXPORT_PANEL_INNER_W = EXPORT_VIEW_WIDTH - 66; // marges du conteneur et du panneau
 
     const appConfig = {
-      stepKmOptions: [2, 5, 10, 20],
-      stepKmDefault: 5,
+      // Liste de pas par mode (null : champ texte libre) et valeur par défaut
+      stepKmOptions: { speed: null, pace: null },
+      stepKmDefault: { speed: 5, pace: 5 },
       defaultSpeedKmh: 20,
       defaultPaceMinKm: "5:30",
       speedStepKmh: 0.5,
@@ -513,7 +493,8 @@
     const metricModeEl = document.getElementById("metricMode");
     const metricValueLabelEl = document.getElementById("metricValueLabel");
     const metricValueEl = document.getElementById("metricValue");
-    const stepKmEl = document.getElementById("stepKm");
+    const stepKmSelectEl = document.getElementById("stepKm");
+    const stepKmInputEl = document.getElementById("stepKmText");
     const startDateEl = document.getElementById("startDate");
     const gpxFileEl = document.getElementById("gpxFile");
     const updateBtn = document.getElementById("updateBtn");
@@ -526,8 +507,6 @@
     let checkpointRows = [];
     let smooth5KmRows = [];
     let lastWindAlongRoute = [];
-    let optimalRouteZoom = null;
-    let optimalRouteCenter = null;
     let tempFeelsChart = null;
     let elevationChart = null;
     let windGustChart = null;
@@ -738,28 +717,47 @@
       metricValueEl.value = isPace ? appConfig.defaultPaceMinKm : String(appConfig.defaultSpeedKmh);
     }
 
+    function getStepKmMode() {
+      return metricModeEl.value === "pace" ? "pace" : "speed";
+    }
+
+    // Liste déroulante si la configuration fournit des pas pour le mode, sinon champ texte libre
+    function applyStepKmField() {
+      const mode = getStepKmMode();
+      const defaultStep = appConfig.stepKmDefault[mode];
+      const options = appConfig.stepKmOptions[mode];
+      const useList = Array.isArray(options) && options.length > 0;
+
+      if (useList) {
+        const list = options.includes(defaultStep) ? [...options] : [...options, defaultStep];
+        stepKmSelectEl.innerHTML = "";
+        list.forEach((val) => {
+          const opt = document.createElement("option");
+          opt.value = String(val);
+          opt.textContent = String(val);
+          stepKmSelectEl.appendChild(opt);
+        });
+        stepKmSelectEl.value = String(defaultStep);
+      } else {
+        stepKmInputEl.value = String(defaultStep);
+      }
+
+      stepKmSelectEl.hidden = !useList;
+      stepKmInputEl.hidden = useList;
+      document.getElementById("stepKmLabel").htmlFor = useList ? "stepKm" : "stepKmText";
+    }
+
+    function getStepKm() {
+      const field = stepKmSelectEl.hidden ? stepKmInputEl : stepKmSelectEl;
+      const value = parseFloat(String(field.value).replace(",", "."));
+      return Number.isFinite(value) && value > 0 ? value : appConfig.stepKmDefault[getStepKmMode()];
+    }
+
     function applyConfigToUi() {
       document.documentElement.style.setProperty("--trace-color", appConfig.routeTraceColor);
       document.documentElement.style.setProperty("--checkpoint-color", appConfig.checkpointColor);
 
-      const optionsList =
-        Array.isArray(appConfig.stepKmOptions) && appConfig.stepKmOptions.length > 0
-          ? [...appConfig.stepKmOptions]
-          : [2, 5, 10, 20];
-
-      if (!optionsList.includes(appConfig.stepKmDefault)) {
-        optionsList.push(appConfig.stepKmDefault);
-      }
-
-      stepKmEl.innerHTML = "";
-      optionsList.forEach((val) => {
-        const opt = document.createElement("option");
-        opt.value = String(val);
-        opt.textContent = String(val);
-        stepKmEl.appendChild(opt);
-      });
-      stepKmEl.value = String(appConfig.stepKmDefault);
-
+      applyStepKmField();
       applyMetricDefaults();
 
       applyTheme(appConfig.uiTheme);
@@ -777,16 +775,17 @@
         if (!res.ok) return;
         const props = parsePropertiesText(await res.text());
 
-        const parsedOptions = parseStepOptionsList(props["step.km.options"]);
-        if (parsedOptions) {
-          appConfig.stepKmOptions = parsedOptions;
-        }
+        ["speed", "pace"].forEach((mode) => {
+          const options = parseStepOptionsList(props[`${mode}.step.km.options`]);
+          appConfig.stepKmOptions[mode] = options;
 
-        if (props["step.km.default"]) {
-          appConfig.stepKmDefault = parsePositiveNumber(props["step.km.default"]) ?? appConfig.stepKmDefault;
-        } else if (parsedOptions) {
-          appConfig.stepKmDefault = parsedOptions[0];
-        }
+          const configured = parsePositiveNumber(props[`${mode}.step.km.default`]);
+          if (configured) {
+            appConfig.stepKmDefault[mode] = configured;
+          } else if (options) {
+            appConfig.stepKmDefault[mode] = options[0];
+          }
+        });
 
         [
           ["default.speed.kmh", "defaultSpeedKmh"],
@@ -872,7 +871,6 @@
         const current = Number.isFinite(parsed) && parsed > 0 ? parsed : appConfig.defaultSpeedKmh;
         metricValueEl.value = String(Number(Math.max(step, current + direction * step).toFixed(2)));
       }
-      updateEstimatedDuration();
     }
 
     document.getElementById("metricMinus").addEventListener("click", () => stepMetricValue(-1));
@@ -889,20 +887,10 @@
         : parseSpeedFromPace(appConfig.defaultPaceMinKm) || appConfig.defaultSpeedKmh;
     }
 
-    function updateEstimatedDuration() {
-      if (routePoints.length < 2) return;
-      const totalDist = routePoints[routePoints.length - 1].distKm;
-      document.getElementById("sumDuration").textContent = formatDuration(
-        totalDist / getEffectiveSpeedKmh()
-      );
-    }
-
     metricModeEl.addEventListener("change", () => {
       applyMetricDefaults();
-      updateEstimatedDuration();
+      applyStepKmField();
     });
-
-    metricValueEl.addEventListener("input", updateEstimatedDuration);
 
     const toRad = (d) => (d * Math.PI) / 180;
     const toDeg = (r) => (r * 180) / Math.PI;
@@ -1260,16 +1248,33 @@
       });
     }
 
-    function addFlagMarker(pt, cssClass, title, popupLabel) {
-      L.marker([pt.lat, pt.lon], {
-        icon: L.divIcon({
-          html: `<div class="flag-badge ${cssClass}" title="${title}">⚑</div>`,
-          iconSize: [26, 26],
-          iconAnchor: [5, 22]
+    const START_POINT_COLOR = "#00a745";
+    const END_POINT_COLOR = "#e0062a";
+    const SAME_POINT_MAX_KM = 0.03; // départ et arrivée considérés comme un seul point en dessous
+
+    // Départ, puis arrivée sauf si elle se confond avec le départ
+    function getEndpoints(pts) {
+      const first = pts[0];
+      const last = pts[pts.length - 1];
+      const endpoints = [{ pt: first, label: "Départ", color: START_POINT_COLOR }];
+      if (haversineKm(first.lat, first.lon, last.lat, last.lon) >= SAME_POINT_MAX_KM) {
+        endpoints.push({ pt: last, label: "Arrivée", color: END_POINT_COLOR });
+      }
+      return endpoints;
+    }
+
+    function addEndpointMarkers(pts) {
+      getEndpoints(pts).forEach(({ pt, label, color }) => {
+        L.circleMarker([pt.lat, pt.lon], {
+          radius: 6,
+          color: OUTLINE_BLACK,
+          weight: 2,
+          fillColor: color,
+          fillOpacity: 1
         })
-      })
-        .bindPopup(`${popupLabel} (${pt.distKm.toFixed(1)} km)`)
-        .addTo(routeLayerGroup);
+          .bindPopup(`${label} (${pt.distKm.toFixed(1)} km)`)
+          .addTo(routeLayerGroup);
+      });
     }
 
     function renderMap(pts, checkpoints, windAlongRoute) {
@@ -1316,12 +1321,9 @@
           .addTo(routeLayerGroup);
       });
 
-      addFlagMarker(pts[0], "flag-start", "Début", "Départ");
-      addFlagMarker(pts[pts.length - 1], "flag-end", "Arrivée", "Arrivée");
+      addEndpointMarkers(pts);
 
       const optimal = getOptimalRouteZoomAndCenter(polyline.getBounds(), [12, 12]);
-      optimalRouteZoom = optimal.zoom;
-      optimalRouteCenter = optimal.center;
       map.setView(optimal.center, optimal.zoom, { animate: false });
       renderWindArrowsOnly(windAlongRoute);
       setTimeout(() => map.invalidateSize(), 120);
@@ -1476,6 +1478,9 @@
         options: {
           responsive: true,
           maintainAspectRatio: false,
+          events: tooltipsEnabled
+            ? ["mousemove", "mouseout", "click", "touchstart", "touchmove"]
+            : [],
           interaction: { mode: "index", intersect: false },
           plugins: {
             legend: {
@@ -1586,17 +1591,17 @@
       precipCloudChart = replaceChart(precipCloudChart, "precipCloudChart", configs.precipCloudChart);
     }
 
-    // Graphiques de l'export sur Android : rendus hors écran à la taille du mode « zoom »,
-    // sans infobulles, sans toucher aux graphiques affichés
-    function renderExportChartImages() {
+    // Graphiques de l'export : rendus hors écran à la taille exacte de leur emplacement dans
+    // l'image, sans infobulles et sans toucher aux graphiques affichés
+    function renderExportChartImages(width, height) {
       const host = document.createElement("div");
-      host.style.cssText = `position:fixed;left:-10000px;top:0;width:${EXPORT_PANEL_INNER_W}px;`;
+      host.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;`;
       document.body.appendChild(host);
       try {
         return Object.fromEntries(
           Object.entries(buildChartConfigs(routePoints, false)).map(([id, config]) => {
             const box = document.createElement("div");
-            box.style.cssText = "position:relative;width:100%;height:290px;";
+            box.style.cssText = `position:relative;width:100%;height:${height}px;`;
             const canvas = document.createElement("canvas");
             box.appendChild(canvas);
             host.appendChild(box);
@@ -1691,7 +1696,7 @@
       if (routePoints.length < 2) return;
 
       const speedKmh = getEffectiveSpeedKmh();
-      const stepKm = parseFloat(stepKmEl.value) || appConfig.stepKmDefault;
+      const stepKm = getStepKm();
       const startDate = new Date(startDateEl.value);
       if (Number.isNaN(startDate.getTime())) {
         setStatus("Date et heure de départ invalides.", true);
@@ -1796,10 +1801,10 @@
       return `${baseName}.png`;
     }
 
-    // Carte invisible à la taille du mode « zoom » (1134 × 450 px), pour l'export sur Android
-    async function createExportMap() {
+    // Carte invisible à la taille exacte de son emplacement dans l'image exportée
+    async function createExportMap(width, height) {
       const host = document.createElement("div");
-      host.style.cssText = `position:fixed;left:-10000px;top:0;width:${EXPORT_PANEL_INNER_W}px;height:450px;`;
+      host.style.cssText = `position:fixed;left:-10000px;top:0;width:${width}px;height:${height}px;`;
       document.body.appendChild(host);
 
       const exportMap = L.map(host, {
@@ -1827,29 +1832,13 @@
       return { map: exportMap, host };
     }
 
-    async function captureOptimalMapDataUrl(maxBoxW, maxBoxH) {
-      if (isAndroidDevice()) {
-        const exportMap = await createExportMap();
-        try {
-          return await drawMapCapture(exportMap.map, exportMap.host, maxBoxW, maxBoxH);
-        } finally {
-          exportMap.map.remove();
-          exportMap.host.remove();
-        }
-      }
-
-      const prevCenter = map.getCenter();
-      const prevZoom = map.getZoom();
+    async function captureOptimalMapDataUrl(width, height) {
+      const exportMap = await createExportMap(width, height);
       try {
-        if (optimalRouteCenter && optimalRouteZoom !== null) {
-          map.setView(optimalRouteCenter, optimalRouteZoom, { animate: false });
-          renderWindArrowsOnly(lastWindAlongRoute);
-          await sleep(180);
-        }
-        return await drawMapCapture(map, document.getElementById("map"), maxBoxW, maxBoxH);
+        return await drawMapCapture(exportMap.map, exportMap.host, width, height);
       } finally {
-        map.setView(prevCenter, prevZoom, { animate: false });
-        renderWindArrowsOnly(lastWindAlongRoute);
+        exportMap.map.remove();
+        exportMap.host.remove();
       }
     }
 
@@ -1909,32 +1898,51 @@
         ctx.stroke();
         ctx.restore();
 
-        const startPt = m.latLngToContainerPoint([routePoints[0].lat, routePoints[0].lon]);
-        const endPt = m.latLngToContainerPoint([
-          routePoints[routePoints.length - 1].lat,
-          routePoints[routePoints.length - 1].lon
-        ]);
-
-        ctx.font = "22px system-ui, sans-serif";
-        ctx.textAlign = "center";
-        ctx.textBaseline = "middle";
-        ctx.fillStyle = "#16a34a";
-        ctx.fillText("⚑", startPt.x, startPt.y - 8);
-        ctx.fillStyle = "#dc2626";
-        ctx.fillText("⚑", endPt.x, endPt.y - 8);
+        const routeLen = routePoints[routePoints.length - 1].distKm;
+        getDirectionArrowDistances(routeLen).forEach((d) => {
+          const p1 = interpolateAtDistance(routePoints, d);
+          const p2 = interpolateAtDistance(routePoints, Math.min(routeLen, d + 0.08));
+          const pt = m.latLngToContainerPoint([p1.lat, p1.lon]);
+          ctx.save();
+          ctx.translate(pt.x, pt.y);
+          ctx.rotate((bearingDeg(p1.lat, p1.lon, p2.lat, p2.lon) * Math.PI) / 180);
+          ctx.translate(-8, -8);
+          ctx.beginPath();
+          ctx.moveTo(8, 1);
+          ctx.lineTo(14, 14);
+          ctx.lineTo(8, 10.5);
+          ctx.lineTo(2, 14);
+          ctx.closePath();
+          ctx.fillStyle = appConfig.checkpointColor;
+          ctx.fill();
+          ctx.lineWidth = 1.4;
+          ctx.lineJoin = "round";
+          ctx.strokeStyle = OUTLINE_BLACK;
+          ctx.stroke();
+          ctx.restore();
+        });
       }
 
       const totalDist = routePoints.length > 0 ? routePoints[routePoints.length - 1].distKm : 0;
-      intermediateCheckpoints(checkpointRows, totalDist).forEach((cp) => {
-        const pt = m.latLngToContainerPoint([cp.lat, cp.lon]);
+      const drawDot = (pt, color) => {
         ctx.beginPath();
         ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
-        ctx.fillStyle = appConfig.checkpointColor;
+        ctx.fillStyle = color;
         ctx.fill();
         ctx.lineWidth = 2;
         ctx.strokeStyle = OUTLINE_BLACK;
         ctx.stroke();
+      };
+
+      intermediateCheckpoints(checkpointRows, totalDist).forEach((cp) => {
+        drawDot(m.latLngToContainerPoint([cp.lat, cp.lon]), appConfig.checkpointColor);
       });
+
+      if (routePoints.length > 1) {
+        getEndpoints(routePoints).forEach(({ pt, color }) => {
+          drawDot(m.latLngToContainerPoint([pt.lat, pt.lon]), color);
+        });
+      }
 
       forEachWindArrow(lastWindAlongRoute, (w, path, angle) => {
         const pt = m.latLngToContainerPoint([w.lat, w.lon]);
@@ -2006,31 +2014,32 @@
         20;
 
       const mapCapture = await captureOptimalMapDataUrl(panelInnerW, mapBoxH - 44);
-      const exportCharts = isAndroidDevice() ? renderExportChartImages() : null;
+      const exportCharts = renderExportChartImages(panelInnerW, chartHeight - 10);
       const chartImages = [
-        ["Température", "tempFeelsChart", tempFeelsChart],
-        ["Vent", "windGustChart", windGustChart],
-        ["Précipitations et nuages", "precipCloudChart", precipCloudChart],
-        ["Profil altimétrique", "elevationChart", elevationChart]
-      ].map(([title, id, chart]) => ({
-        title,
-        src: exportCharts ? exportCharts[id] : chart ? chart.toBase64Image("image/png", 1) : ""
-      }));
+        ["Température", "tempFeelsChart"],
+        ["Vent", "windGustChart"],
+        ["Précipitations et nuages", "precipCloudChart"],
+        ["Profil altimétrique", "elevationChart"]
+      ].map(([title, id]) => ({ title, src: exportCharts[id] }));
 
       let yCursor = padding;
       const cards = [
         ["DISTANCE TOTALE", "sumDistance"],
         ["DÉNIVELÉ POSITIF (D+)", "sumElevation"],
+        metricModeEl.value === "pace" ? ["ALLURE (min/km)"] : ["VITESSE MOYENNE (km/h)"],
         ["DURÉE ESTIMÉE", "sumDuration"],
         ["VENT MAXIMAL", "sumMaxWind"]
-      ].map(([label, id]) => ({ label, val: document.getElementById(id).textContent }));
+      ].map(([label, id]) => ({
+        label,
+        val: id ? document.getElementById(id).textContent : metricValueEl.value.trim() || "—"
+      }));
 
       const svgPanel = (height) =>
         `<rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${height}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>`;
       const svgTitle = (title, dy) =>
         `<text x="${padding + 16}" y="${yCursor + dy}" font-family="system-ui, sans-serif" font-size="16" fill="${palette.text}" font-weight="700">${title}</text>`;
 
-      const cardW = (tableWidth - 36) / 4;
+      const cardW = (tableWidth - 12 * (cards.length - 1)) / cards.length;
       let cardsSvg = "";
       cards.forEach((c, i) => {
         const cx = padding + i * (cardW + 12);
