@@ -185,20 +185,74 @@
       align-items: center;
     }
 
-    .theme-inline {
+    .icon-btn {
+      width: 38px;
+      padding: 0;
       display: inline-flex;
       align-items: center;
-      gap: 6px;
-      margin-left: 4px;
+      justify-content: center;
     }
 
-    .theme-inline label {
-      font-size: 0.82rem;
+    .icon-btn svg {
+      width: 20px;
+      height: 20px;
+      fill: currentColor;
     }
 
-    .theme-inline select {
-      height: 38px;
-      font-size: 0.85rem;
+    body.settings-open {
+      overflow: hidden;
+    }
+
+    .settings-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 3000;
+      overflow-y: auto;
+      background: var(--bg);
+      padding: 16px;
+    }
+
+    .settings-card {
+      max-width: 520px;
+      margin: 0 auto;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+
+    .settings-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .settings-header h2 {
+      margin: 0;
+      font-size: 1.15rem;
+      color: var(--text);
+    }
+
+    .settings-fields {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .settings-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .settings-note {
+      text-align: center;
+      font-size: calc(0.85rem - 2px);
+    }
+	
+	.settings-copyright {
+      text-align: center;
+      font-size: calc(0.85rem - 4px);
+      line-height: 1.5;
     }
 
     button {
@@ -329,6 +383,60 @@
   </style>
 </head>
 <body>
+  <div class="settings-screen" id="settingsScreen" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
+    <div class="settings-card">
+      <div class="settings-header">
+        <h2 id="settingsTitle">Réglages</h2>
+        <button type="button" class="icon-btn" id="settingsCloseBtn" aria-label="Fermer">✕</button>
+      </div>
+
+      <section class="panel settings-fields">
+        <div class="field">
+          <label for="settingsSpeed">Vitesse moyenne par défaut (km/h)</label>
+          <div class="stepper">
+            <button type="button" id="settingsSpeedMinus" aria-label="Diminuer">−</button>
+            <input type="text" id="settingsSpeed" inputmode="decimal" />
+            <button type="button" id="settingsSpeedPlus" aria-label="Augmenter">+</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="settingsPace">Allure moyenne par défaut (min/km)</label>
+          <div class="stepper">
+            <button type="button" id="settingsPaceMinus" aria-label="Diminuer">−</button>
+            <input type="text" id="settingsPace" inputmode="decimal" />
+            <button type="button" id="settingsPacePlus" aria-label="Augmenter">+</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="themeSelect">Thème</label>
+          <select id="themeSelect">
+            <option value="auto">Système</option>
+            <option value="light">Clair</option>
+            <option value="dark">Sombre</option>
+          </select>
+        </div>
+
+        <div class="status error" id="settingsError" hidden></div>
+
+        <div class="settings-actions">
+          <button type="button" class="primary" id="settingsSaveBtn">Enregistrer</button>
+          <button type="button" id="settingsResetBtn">Réinitialiser</button>
+        </div>
+      </section>
+
+      <div class="status settings-note" id="settingsNote"></div>
+	  
+	  <div class="status settings-copyright">
+        <div>© 2026 Guillaume Q1</div>
+		<div>Réalisé avec Claude Sonnet 5.5 & Gemini Flash 3.8</div>
+        <div>Données météo : Open-Meteo</div>
+        <div>Fond de carte : © OpenStreetMap contributors, © CARTO</div>
+      </div>
+    </div>
+  </div>
+
   <div class="container">
     <section class="panel" id="paramsPanel">
       <div class="controls-grid">
@@ -369,14 +477,9 @@
         <div class="btn-group">
           <button type="button" class="primary" id="updateBtn">Actualiser les prévisions</button>
           <button type="button" id="exportImgBtn">Exporter en image</button>
-          <div class="theme-inline">
-            <label for="themeSelect">Thème</label>
-            <select id="themeSelect" aria-label="Thème d'affichage">
-              <option value="auto" selected>Auto</option>
-              <option value="light">Clair</option>
-              <option value="dark">Sombre</option>
-            </select>
-          </div>
+          <button type="button" class="icon-btn" id="settingsBtn" aria-label="Réglages" title="Réglages">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.14 12.94c.04-.3.06-.61.06-.94 0-.32-.02-.64-.07-.94l2.03-1.58a.49.49 0 0 0 .12-.61l-1.92-3.32a.49.49 0 0 0-.59-.22l-2.39.96c-.5-.38-1.03-.7-1.62-.94l-.36-2.54a.484.484 0 0 0-.48-.41h-3.84c-.24 0-.43.17-.47.41l-.36 2.54c-.59.24-1.13.57-1.62.94l-2.39-.96a.488.488 0 0 0-.59.22L2.74 8.87c-.12.21-.08.47.12.61l2.03 1.58c-.05.3-.09.63-.09.94s.02.64.07.94l-2.03 1.58a.49.49 0 0 0-.12.61l1.92 3.32c.12.22.37.29.59.22l2.39-.96c.5.38 1.03.7 1.62.94l.36 2.54c.05.24.24.41.48.41h3.84c.24 0 .44-.17.47-.41l.36-2.54c.59-.24 1.13-.56 1.62-.94l2.39.96c.22.08.47 0 .59-.22l1.92-3.32c.12-.22.07-.47-.12-.61l-2.01-1.58zM12 15.6c-1.98 0-3.6-1.62-3.6-3.6s1.62-3.6 3.6-3.6 3.6 1.62 3.6 3.6-1.62 3.6-3.6 3.6z"/></svg>
+          </button>
         </div>
         <div class="status" id="statusMsg">Chargez un fichier GPX puis cliquez sur « Actualiser les prévisions ».</div>
       </div>
@@ -673,10 +776,6 @@
       }
     }
 
-    themeSelectEl.addEventListener("change", () => {
-      applyTheme(themeSelectEl.value);
-    });
-
     if (window.matchMedia) {
       window.matchMedia("(prefers-color-scheme: dark)").addEventListener("change", () => {
         if (appConfig.uiTheme === "auto") {
@@ -767,6 +866,146 @@
       return Number.isFinite(n) && n > 0 ? n : null;
     }
 
+    // ---------- Réglages utilisateur (engrenage), conservés dans le navigateur ----------
+    const SETTINGS_STORAGE_KEY = "meteo_gpx_settings_v1";
+    const SETTINGS_NOTE = "Ces réglages sont enregistrés uniquement sur cet appareil.";
+    const SETTINGS_NOTE_NO_STORAGE =
+      "Stockage indisponible : les réglages seront appliqués mais ne seront pas conservés.";
+
+    const settingsScreenEl = document.getElementById("settingsScreen");
+    const settingsSpeedEl = document.getElementById("settingsSpeed");
+    const settingsPaceEl = document.getElementById("settingsPace");
+    const settingsErrorEl = document.getElementById("settingsError");
+    const settingsNoteEl = document.getElementById("settingsNote");
+
+    // Valeurs du code et de config.properties, avant les réglages de l'utilisateur
+    let configDefaults = null;
+    let settingsReturnFocusEl = null;
+
+    function isStorageAvailable() {
+      try {
+        localStorage.setItem(`${SETTINGS_STORAGE_KEY}_test`, "1");
+        localStorage.removeItem(`${SETTINGS_STORAGE_KEY}_test`);
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    // Chaque valeur est contrôlée séparément : une valeur invalide est simplement ignorée
+    function readStoredSettings() {
+      try {
+        const raw = JSON.parse(localStorage.getItem(SETTINGS_STORAGE_KEY) || "{}");
+        const stored = {};
+        if (Number(raw.speedKmh) > 0) stored.speedKmh = Number(raw.speedKmh);
+        if (paceToSeconds(raw.pace)) stored.pace = String(raw.pace).trim();
+        if (THEME_MODES.includes(raw.theme)) stored.theme = raw.theme;
+        return stored;
+      } catch {
+        return {};
+      }
+    }
+
+    function writeStoredSettings(settings) {
+      try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify({ v: 1, ...settings }));
+        return true;
+      } catch {
+        return false;
+      }
+    }
+
+    function applyStoredSettings() {
+      const stored = readStoredSettings();
+      if (stored.speedKmh) appConfig.defaultSpeedKmh = stored.speedKmh;
+      if (stored.pace) appConfig.defaultPaceMinKm = stored.pace;
+      if (stored.theme) appConfig.uiTheme = stored.theme;
+    }
+
+    function fillSettingsFields() {
+      settingsSpeedEl.value = String(appConfig.defaultSpeedKmh);
+      settingsPaceEl.value = appConfig.defaultPaceMinKm;
+      themeSelectEl.value = appConfig.uiTheme;
+      settingsErrorEl.hidden = true;
+    }
+
+    function openSettings() {
+      settingsReturnFocusEl = document.activeElement;
+      fillSettingsFields();
+      settingsNoteEl.textContent = isStorageAvailable() ? SETTINGS_NOTE : SETTINGS_NOTE_NO_STORAGE;
+      settingsScreenEl.hidden = false;
+      document.body.classList.add("settings-open");
+      settingsSpeedEl.focus();
+    }
+
+    function closeSettings() {
+      settingsScreenEl.hidden = true;
+      document.body.classList.remove("settings-open");
+      settingsReturnFocusEl?.focus?.();
+    }
+
+    function showSettingsError(message) {
+      settingsErrorEl.textContent = message;
+      settingsErrorEl.hidden = false;
+    }
+
+    function saveSettings() {
+      const speed = parseFloat(String(settingsSpeedEl.value).replace(",", "."));
+      if (!Number.isFinite(speed) || speed <= 0) {
+        showSettingsError("Vitesse invalide : saisissez un nombre positif (ex. 20).");
+        return;
+      }
+      const paceSeconds = paceToSeconds(settingsPaceEl.value);
+      if (!paceSeconds) {
+        showSettingsError("Allure invalide : saisissez par exemple 5:30.");
+        return;
+      }
+
+      const pace = formatPace(paceSeconds);
+      const theme = themeSelectEl.value;
+      const saved = writeStoredSettings({ speedKmh: speed, pace, theme });
+
+      appConfig.defaultSpeedKmh = speed;
+      appConfig.defaultPaceMinKm = pace;
+      applyMetricDefaults();
+      applyTheme(theme);
+      closeSettings();
+
+      if (!saved) setStatus(SETTINGS_NOTE_NO_STORAGE, true);
+    }
+
+    function resetSettings() {
+      try {
+        localStorage.removeItem(SETTINGS_STORAGE_KEY);
+      } catch {
+        // Stockage indisponible : rien à effacer
+      }
+      Object.assign(appConfig, configDefaults);
+      applyMetricDefaults();
+      applyTheme(appConfig.uiTheme);
+      fillSettingsFields();
+    }
+
+    document.getElementById("settingsBtn").addEventListener("click", openSettings);
+    document.getElementById("settingsCloseBtn").addEventListener("click", closeSettings);
+    document.getElementById("settingsSaveBtn").addEventListener("click", saveSettings);
+    document.getElementById("settingsResetBtn").addEventListener("click", resetSettings);
+
+    [
+      ["settingsSpeedMinus", settingsSpeedEl, stepSpeedText, -1],
+      ["settingsSpeedPlus", settingsSpeedEl, stepSpeedText, 1],
+      ["settingsPaceMinus", settingsPaceEl, stepPaceText, -1],
+      ["settingsPacePlus", settingsPaceEl, stepPaceText, 1]
+    ].forEach(([id, input, step, direction]) => {
+      document.getElementById(id).addEventListener("click", () => {
+        input.value = step(input.value, direction);
+      });
+    });
+
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !settingsScreenEl.hidden) closeSettings();
+    });
+
     async function loadExternalProperties() {
       try {
         const res = await fetch("./config.properties", { cache: "no-store" });
@@ -812,7 +1051,7 @@
           appConfig.paceStepSec = paceStepSec;
         }
 
-        const themeVal = props["ui.theme"]?.toLowerCase();
+        const themeVal = props["ui.theme"]?.toLowerCase().replace("system", "auto");
         if (THEME_MODES.includes(themeVal)) {
           appConfig.uiTheme = themeVal;
         }
@@ -820,6 +1059,12 @@
       } catch {
         // Repli sur les valeurs par défaut en l'absence du fichier ou hors contexte HTTP
       } finally {
+        configDefaults = {
+          defaultSpeedKmh: appConfig.defaultSpeedKmh,
+          defaultPaceMinKm: appConfig.defaultPaceMinKm,
+          uiTheme: appConfig.uiTheme
+        };
+        applyStoredSettings();
         applyConfigToUi();
       }
     }
@@ -857,18 +1102,25 @@
     }
 
     // Boutons - / + : pas en km/h (vitesse) ou en secondes par km (allure)
+    // Valeur de vitesse ou d'allure décalée d'un pas (champ du formulaire et réglages)
+    function stepSpeedText(text, direction) {
+      const step = appConfig.speedStepKmh;
+      const parsed = parseFloat(String(text).replace(",", "."));
+      const current = Number.isFinite(parsed) && parsed > 0 ? parsed : appConfig.defaultSpeedKmh;
+      return String(Number(Math.max(step, current + direction * step).toFixed(2)));
+    }
+
+    function stepPaceText(text, direction) {
+      const step = appConfig.paceStepSec;
+      const current = paceToSeconds(text) ?? paceToSeconds(appConfig.defaultPaceMinKm) ?? 330;
+      return formatPace(Math.max(step, current + direction * step));
+    }
+
     function stepMetricValue(direction) {
-      if (metricModeEl.value === "pace") {
-        const step = appConfig.paceStepSec;
-        const current =
-          paceToSeconds(metricValueEl.value) ?? paceToSeconds(appConfig.defaultPaceMinKm) ?? 330;
-        metricValueEl.value = formatPace(Math.max(step, current + direction * step));
-      } else {
-        const step = appConfig.speedStepKmh;
-        const parsed = parseFloat(String(metricValueEl.value).replace(",", "."));
-        const current = Number.isFinite(parsed) && parsed > 0 ? parsed : appConfig.defaultSpeedKmh;
-        metricValueEl.value = String(Number(Math.max(step, current + direction * step).toFixed(2)));
-      }
+      metricValueEl.value = (metricModeEl.value === "pace" ? stepPaceText : stepSpeedText)(
+        metricValueEl.value,
+        direction
+      );
     }
 
     document.getElementById("metricMinus").addEventListener("click", () => stepMetricValue(-1));

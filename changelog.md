@@ -9,6 +9,11 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et ce projet adhère au [Semantic Versioning](https://semver.org/).
 
+## [1.07] - 2026-12-03
+
+### Added
+- Ajout de l'écran de réglage de prférences utilisateurs.
+
 ## [1.06] - 2026-12-03
 
 ### Changed
