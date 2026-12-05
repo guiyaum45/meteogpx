@@ -1219,9 +1219,9 @@
       return Array.from({ length: count }, (_, i) => (totalDist * (i + 0.5)) / count);
     }
 
-    // Chevrons de direction : répartis sur chaque tronçon entre deux croisements
+    // Chevrons centrés, calés sur le milieu de deux flèches de vent voisines pour ne pas se superposer
     const MIN_SEGMENT_KM = 0.5; // croisements plus proches que ça (bruit GPS) ignorés, tronçons plus courts sans chevron
-    const directionArrowCache = new WeakMap();
+    const crossingsCache = new WeakMap();
 
     function segmentIntersection(p1, p2, p3, p4) {
       const d1x = p2.x - p1.x;
@@ -1289,15 +1289,57 @@
       return crossings;
     }
 
-    // Sur chaque tronçon (entre deux croisements) : un chevron tous les `direction.arrow.step.km`,
-    // l'ensemble étant centré sur le tronçon (pas de 30 km, tronçon de 50 km : km 10 et km 40)
-    function getDirectionArrowDistances(pts) {
-      const step = Number(appConfig.directionArrowStepKm) > 0 ? Number(appConfig.directionArrowStepKm) : 50;
-      const cached = directionArrowCache.get(pts);
-      if (cached?.step === step) return cached.distances;
+    // Score de dégagement d'une position c (km) : distance au plus proche obstacle, exprimée en
+    // demi-écarts entre obstacles (1 = pile au milieu de deux obstacles, 0 = sur un obstacle)
+    function getClearance(c, obstacleKm, gapKm) {
+      let nearest = Infinity;
+      for (const o of obstacleKm) nearest = Math.min(nearest, Math.abs(c - o));
+      return nearest / (gapKm / 2);
+    }
 
+    // Décale localement un chevron (sans sortir de son tronçon [lo, hi]) pour qu'il ne chevauche
+    // ni une flèche de vent ni un point de passage ; sans effet s'il est déjà assez dégagé
+    function nudgeArrow(d, lo, hi, obstacles) {
+      const score = (c) => Math.min(...obstacles.map((o) => getClearance(c, o.km, o.gap)));
+      const maxShift = Math.max(...obstacles.map((o) => o.gap)) / 2;
+      const initial = score(d);
+      if (initial >= 0.5) return d;
+
+      let best = d;
+      let bestScore = initial + 0.1; // il faut un vrai gain pour justifier un décalage
+      for (let shift = 0.1; shift <= maxShift; shift += 0.1) {
+        for (const c of [d - shift, d + shift]) {
+          if (c < lo || c > hi) continue;
+          const candidateScore = score(c);
+          if (candidateScore > bestScore) {
+            best = c;
+            bestScore = candidateScore;
+          }
+        }
+      }
+      return best;
+    }
+
+    // Sur chaque tronçon (entre deux croisements) : un chevron tous les `direction.arrow.step.km`,
+    // l'ensemble étant centré sur le tronçon (pas de 30 km, tronçon de 50 km : km 10 et km 40).
+    // `checkpointKm` : distances des points de passage affichés, à éviter comme les flèches de vent
+    function getDirectionArrowDistances(pts, checkpointKm = []) {
+      const step = Number(appConfig.directionArrowStepKm) > 0 ? Number(appConfig.directionArrowStepKm) : 50;
       const totalDist = pts[pts.length - 1].distKm;
-      const cuts = [0, ...findSelfCrossingDistances(pts), totalDist].sort((a, b) => a - b);
+
+      if (!crossingsCache.has(pts)) crossingsCache.set(pts, findSelfCrossingDistances(pts));
+      const cuts = [0, ...crossingsCache.get(pts), totalDist].sort((a, b) => a - b);
+
+      const obstacles = [
+        {
+          km: getWindArrowDistances(totalDist),
+          gap: totalDist / getArrowCount(totalDist, appConfig.windArrowStepKm, 7)
+        }
+      ];
+      if (checkpointKm.length > 1) {
+        obstacles.push({ km: checkpointKm, gap: checkpointKm[1] - checkpointKm[0] });
+      }
+
       const distances = [];
       for (let k = 1; k < cuts.length; k++) {
         const start = cuts[k - 1];
@@ -1305,12 +1347,11 @@
         if (length < MIN_SEGMENT_KM) continue;
         const count = Math.max(1, Math.round(length / step));
         for (let i = 0; i < count; i++) {
-          distances.push(start + length / 2 + (i - (count - 1) / 2) * step);
+          const centered = start + length / 2 + (i - (count - 1) / 2) * step;
+          distances.push(nudgeArrow(centered, start, cuts[k], obstacles));
         }
       }
       if (!distances.length) distances.push(totalDist / 2); // trace très courte
-
-      directionArrowCache.set(pts, { step, distances });
       return distances;
     }
 
@@ -1627,7 +1668,7 @@
       }).addTo(routeLayerGroup);
 
       const totalDist = pts[pts.length - 1].distKm;
-      getDirectionArrowDistances(pts).forEach((d) => {
+      getDirectionArrowDistances(pts, checkpoints.map((cp) => cp.distKm)).forEach((d) => {
         const p1 = interpolateAtDistance(pts, d);
         const p2 = interpolateAtDistance(pts, Math.min(totalDist, d + 0.08));
         const brng = bearingDeg(p1.lat, p1.lon, p2.lat, p2.lon);
@@ -2235,7 +2276,7 @@
         ctx.restore();
 
         const routeLen = routePoints[routePoints.length - 1].distKm;
-        getDirectionArrowDistances(routePoints).forEach((d) => {
+        getDirectionArrowDistances(routePoints, checkpointRows.map((cp) => cp.distKm)).forEach((d) => {
           const p1 = interpolateAtDistance(routePoints, d);
           const p2 = interpolateAtDistance(routePoints, Math.min(routeLen, d + 0.08));
           const pt = m.latLngToContainerPoint([p1.lat, p1.lon]);
