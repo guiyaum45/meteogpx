@@ -12,10 +12,14 @@ Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) 
 ## [1.07] - 2026-12-03
 
 ### Added
-- Ajout de l'écran de réglage de prférences utilisateurs.
+- Ajout de l'écran de réglage des préférences utilisateurs.
+- Ajout du graphe 'Vent relatif'.
+- Ajout de la donnée 'Indice UV'.
+- Ajout de la donnée 'Risque d'orage'.
+- Ajout de la donnée 'Visibilité'.
 
 ### Changed
-- Optimisation des chevrons de direction en fonction des corisements sur la trace.
+- Optimisation des chevrons de direction en fonction des croisements sur la trace.
 
 ## [1.06] - 2026-12-03
 
