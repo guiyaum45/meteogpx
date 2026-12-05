@@ -14,6 +14,9 @@ Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) 
 ### Added
 - Ajout de l'écran de réglage de prférences utilisateurs.
 
+### Changed
+- Optimisation des chevrons de direction en fonction des corisements sur la trace.
+
 ## [1.06] - 2026-12-03
 
 ### Changed
