@@ -244,11 +244,11 @@
       gap: 8px;
     }
 
-    .settings-note {
+    .status.settings-note {
       text-align: center;
     }
-	
-	.status.settings-copyright {
+
+    .status.settings-copyright {
       text-align: center;
       font-size: 0.65rem;
     }
@@ -501,6 +501,18 @@
           <div class="card-label">Vent maximal</div>
           <div class="card-value" id="sumMaxWind">—</div>
         </div>
+        <div class="card">
+          <div class="card-label">Indice UV</div>
+          <div class="card-value" id="sumUv">—</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Risque d'orage</div>
+          <div class="card-value" id="sumStorm">—</div>
+        </div>
+        <div class="card">
+          <div class="card-label">Visibilité</div>
+          <div class="card-value" id="sumVisibility">—</div>
+        </div>
       </section>
 
       <section class="panel">
@@ -519,6 +531,13 @@
         <h2>Vent</h2>
         <div class="chart-box">
           <canvas id="windGustChart"></canvas>
+        </div>
+      </section>
+
+      <section class="panel">
+        <h2>Vent relatif</h2>
+        <div class="chart-box">
+          <canvas id="relWindChart"></canvas>
         </div>
       </section>
 
@@ -610,6 +629,7 @@
     let tempFeelsChart = null;
     let elevationChart = null;
     let windGustChart = null;
+    let relWindChart = null;
     let precipCloudChart = null;
 
     const map = L.map("map", { preferCanvas: true }).setView([46.6, 2.4], 6);
@@ -864,7 +884,7 @@
       return Number.isFinite(n) && n > 0 ? n : null;
     }
 
-    // ---------- Réglages utilisateur (engrenage), conservés dans le navigateur ----------
+    // Réglages utilisateur (engrenage), conservés dans le navigateur
     const SETTINGS_STORAGE_KEY = "meteo_gpx_settings_v1";
     const SETTINGS_NOTE = "Ces réglages sont enregistrés uniquement sur cet appareil.";
     const SETTINGS_NOTE_NO_STORAGE =
@@ -1219,7 +1239,7 @@
       return Array.from({ length: count }, (_, i) => (totalDist * (i + 0.5)) / count);
     }
 
-    // Chevrons centrés, calés sur le milieu de deux flèches de vent voisines pour ne pas se superposer
+    // Chevrons de direction : répartis sur chaque tronçon entre deux croisements
     const MIN_SEGMENT_KM = 0.5; // croisements plus proches que ça (bruit GPS) ignorés, tronçons plus courts sans chevron
     const crossingsCache = new WeakMap();
 
@@ -1474,7 +1494,8 @@
 
       const url =
         `https://api.open-meteo.com/v1/forecast?latitude=${pt.lat.toFixed(5)}&longitude=${pt.lon.toFixed(5)}` +
-        `&hourly=temperature_2m,apparent_temperature,precipitation,precipitation_probability,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code` +
+        `&hourly=temperature_2m,apparent_temperature,precipitation,precipitation_probability,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code,uv_index,cape,visibility,is_day` +
+        `&daily=sunrise,sunset` +
         `&forecast_days=16&timezone=auto`;
       const res = await fetch(url);
       if (!res.ok) {
@@ -1661,11 +1682,13 @@
       map.invalidateSize();
 
       const latLngs = pts.map((p) => [p.lat, p.lon]);
-      const polyline = L.polyline(latLngs, {
-        color: appConfig.routeTraceColor,
-        weight: 6,
-        opacity: 0.95
-      }).addTo(routeLayerGroup);
+      splitRouteByLight(pts, smooth5KmRows).forEach((part) => {
+        L.polyline(part.points.map((p) => [p.lat, p.lon]), {
+          color: appConfig.routeTraceColor,
+          weight: 6,
+          opacity: part.night ? ROUTE_OPACITY_NIGHT : ROUTE_OPACITY_DAY
+        }).addTo(routeLayerGroup);
+      });
 
       const totalDist = pts[pts.length - 1].distKm;
       getDirectionArrowDistances(pts, checkpoints.map((cp) => cp.distKm)).forEach((d) => {
@@ -1692,8 +1715,7 @@
               `Météo : ${cp.weatherText}<br/>` +
               `Température : ${formatTemp(cp.temp)}<br/>` +
               `Ressenti : ${formatTemp(cp.feelsLike)}<br/>` +
-              `Vent : ${formatWind(cp)}<br/>` +
-              `Rafale de vent : ${formatGust(cp)}<br/>` +
+              `Vent relatif : ${formatRelativeWind(cp)}<br/>` +
               `Pluie : ${formatRain(cp)}`
           )
           .addTo(routeLayerGroup);
@@ -1701,7 +1723,7 @@
 
       addEndpointMarkers(pts);
 
-      const optimal = getOptimalRouteZoomAndCenter(polyline.getBounds(), [12, 12]);
+      const optimal = getOptimalRouteZoomAndCenter(L.latLngBounds(latLngs), [12, 12]);
       setFittedView(map, optimal.center, optimal.zoom);
       renderWindArrowsOnly(windAlongRoute);
       setTimeout(() => map.invalidateSize(), 120);
@@ -1835,6 +1857,45 @@
       });
     }
 
+    // Position fractionnaire sur l'axe catégoriel pour une distance donnée
+    function kmToAxisIndex(axisKm, km) {
+      const last = axisKm.length - 1;
+      if (km <= axisKm[0]) return 0;
+      if (km >= axisKm[last]) return last;
+      let i = 1;
+      while (axisKm[i] < km) i++;
+      return i - 1 + (km - axisKm[i - 1]) / (axisKm[i] - axisKm[i - 1]);
+    }
+
+    // Fines lignes verticales pointillées aux points de passage, dessinées derrière les courbes
+    function checkpointLinesPlugin(checkpointKm, axisKm, color) {
+      return {
+        id: "checkpointLines",
+        beforeDatasetsDraw(chart) {
+          if (!checkpointKm.length || axisKm.length < 2) return;
+          const { ctx, chartArea, scales } = chart;
+          const xs = [];
+          checkpointKm.forEach((km) => {
+            const x = scales.x.getPixelForValue(kmToAxisIndex(axisKm, km));
+            if (x - (xs[xs.length - 1] ?? -Infinity) >= 10) xs.push(x); // évite l'effet de grille
+          });
+
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.globalAlpha = 0.35;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([4, 4]);
+          xs.forEach((x) => {
+            ctx.beginPath();
+            ctx.moveTo(x, chartArea.top);
+            ctx.lineTo(x, chartArea.bottom);
+            ctx.stroke();
+          });
+          ctx.restore();
+        }
+      };
+    }
+
     function buildChartConfigs(pts, tooltipsEnabled) {
       const palette = getThemePalette();
       const profilePts = getSmoothedProfile(pts);
@@ -1952,11 +2013,55 @@
         }
       );
 
+      // Vent relatif : orange au-dessus de zéro (face), violet en dessous (dos)
+      const headwinds = series("headwind");
+      const windLimit = Math.max(10, Math.ceil(Math.max(0, ...headwinds.map(Math.abs)) / 5) * 5);
+      const relWindY = axisOptions(palette, "Vent relatif (km/h)", { min: -windLimit, max: windLimit });
+      relWindY.ticks.callback = (v) => (v > 0 ? `${v} face` : v < 0 ? `${-v} dos` : "0");
+      relWindY.grid = { color: (c) => (c.tick.value === 0 ? palette.muted : palette.gridColor) };
+
+      const relWindChartConfig = areaChartConfig(
+        palette,
+        tooltipsEnabled,
+        smoothLabels,
+        [
+          areaDataset("Vent de face", headwinds.map((v) => Math.max(v, 0)), COLORS_ORANGE, 2, {
+            fill: "origin",
+            cubicInterpolationMode: "monotone"
+          }),
+          areaDataset(
+            "Vent de dos",
+            headwinds.map((v) => Math.min(v, 0)),
+            [COLORS_VIOLET[0], COLORS_VIOLET[2], COLORS_VIOLET[1]], // dégradé inversé : plus dense vers le bas
+            1,
+            { fill: "origin", cubicInterpolationMode: "monotone" }
+          )
+        ],
+        (ctx) => {
+          if (ctx.datasetIndex !== 0) return []; // une seule infobulle pour les deux séries
+          const r = smooth5KmRows[ctx.dataIndex];
+          const side = Math.round(Math.abs(r.crosswind));
+          return [
+            `${r.headwind >= 0 ? "Vent de face" : "Vent de dos"} : ${Math.round(Math.abs(r.headwind))} km/h`,
+            `Vent de côté : ${side} km/h${side ? (r.crosswind > 0 ? " (de droite)" : " (de gauche)") : ""}`
+          ];
+        },
+        { y: relWindY }
+      );
+
+      const checkpointKm = intermediateCheckpoints(checkpointRows, pts[pts.length - 1].distKm).map((cp) => cp.distKm);
+      const smoothKm = smooth5KmRows.map((r) => r.distKm);
+      const withCheckpointLines = (config, axisKm) => {
+        config.plugins = [checkpointLinesPlugin(checkpointKm, axisKm, appConfig.checkpointColor)];
+        return config;
+      };
+
       return {
-        elevationChart: elevationConfig,
-        tempFeelsChart: tempFeelsChartConfig,
-        windGustChart: windGustChartConfig,
-        precipCloudChart: precipCloudChartConfig
+        elevationChart: withCheckpointLines(elevationConfig, profilePts.map((p) => p.distKm)),
+        tempFeelsChart: withCheckpointLines(tempFeelsChartConfig, smoothKm),
+        windGustChart: withCheckpointLines(windGustChartConfig, smoothKm),
+        relWindChart: withCheckpointLines(relWindChartConfig, smoothKm),
+        precipCloudChart: withCheckpointLines(precipCloudChartConfig, smoothKm)
       };
     }
 
@@ -1965,6 +2070,7 @@
       elevationChart = replaceChart(elevationChart, "elevationChart", configs.elevationChart);
       tempFeelsChart = replaceChart(tempFeelsChart, "tempFeelsChart", configs.tempFeelsChart);
       windGustChart = replaceChart(windGustChart, "windGustChart", configs.windGustChart);
+      relWindChart = replaceChart(relWindChart, "relWindChart", configs.relWindChart);
       precipCloudChart = replaceChart(precipCloudChart, "precipCloudChart", configs.precipCloudChart);
     }
 
@@ -1998,7 +2104,13 @@
     const formatTemp = (value) => `${value.toFixed(1)}° C`;
     const formatWind = (r) => `${Math.round(r.windSpeed)} km/h ${r.windArrow}`;
     const formatGust = (r) => `${Math.round(r.windGust)} km/h`;
-    const formatRain = (r) => `${r.precip.toFixed(1)} mm`;
+    const formatRelativeWind = (r) => `${Math.round(Math.abs(r.headwind))} km/h ${r.headwind >= 0 ? "de face" : "de dos"}`;
+
+    // Probabilité entre parenthèses dès qu'il pleut : "1.2 mm (15%)"
+    const formatRain = (r) => {
+      const mm = r.precip.toFixed(1);
+      return mm !== "0.0" && Number.isFinite(r.precipProb) ? `${mm} mm (${Math.round(r.precipProb)}%)` : `${mm} mm`;
+    };
 
     // Les 10 colonnes d'un point de passage (tableau HTML et export image)
     function getRowCells(r) {
@@ -2033,11 +2145,14 @@
       statusMsgEl.className = isError ? "status error" : "status";
     }
 
-    function updateSummary(totalDist, speedKmh, maxWindText) {
+    function updateSummary(totalDist, speedKmh, maxWindText, risks = {}) {
       document.getElementById("sumDistance").textContent = `${totalDist.toFixed(1)} km`;
       document.getElementById("sumElevation").textContent = `${Math.round(routePoints._dPlus || 0)} m`;
       document.getElementById("sumDuration").textContent = formatDuration(totalDist / speedKmh);
       document.getElementById("sumMaxWind").textContent = maxWindText;
+      document.getElementById("sumUv").textContent = risks.uv ?? "—";
+      document.getElementById("sumStorm").textContent = risks.storm ?? "—";
+      document.getElementById("sumVisibility").textContent = risks.visibility ?? "—";
     }
 
     function renderRouteOnly() {
@@ -2053,6 +2168,73 @@
       renderTable([]);
     }
 
+    // Vent relatif, jour / nuit, indices de risque
+    const ROUTE_OPACITY_DAY = 0.95;
+    const ROUTE_OPACITY_NIGHT = 0.4;
+    // Niveau d'instabilité d'après la CAPE (J/kg) ; seuils indicatifs
+    const STORM_LEVELS = [[300, "Faible"], [1000, "Modéré"], [2500, "Fort"], [Infinity, "Extrême"]];
+    const UV_LEVELS = [[3, "Faible"], [6, "Modéré"], [8, "Élevé"], [11, "Très élevé"], [Infinity, "Extrême"]];
+
+    // Cap de la trace autour d'une distance (±1 km) : lisse les virages
+    function getRouteHeading(pts, km, halfWindowKm = 1) {
+      const total = pts[pts.length - 1].distKm;
+      const a = interpolateAtDistance(pts, Math.max(0, km - halfWindowKm));
+      const b = interpolateAtDistance(pts, Math.min(total, km + halfWindowKm));
+      return bearingDeg(a.lat, a.lon, b.lat, b.lon);
+    }
+
+    // windDir = direction d'où VIENT le vent. headwind > 0 : vent de face, < 0 : vent de dos.
+    // crosswind > 0 : vent venant de la droite, < 0 : de la gauche.
+    function getRelativeWind(windSpeed, windDir, heading) {
+      const angle = (((windDir - heading + 540) % 360) - 180) * (Math.PI / 180);
+      return { headwind: windSpeed * Math.cos(angle), crosswind: windSpeed * Math.sin(angle) };
+    }
+
+    // Nuit à l'heure de passage : lever / coucher du jour concerné, sinon `is_day` horaire
+    function isNightAt(data, eta, hourIdx) {
+      const daily = data.daily;
+      const dayKey = String(data.hourly.time[hourIdx]).slice(0, 10);
+      const k = daily?.time ? daily.time.indexOf(dayKey) : -1;
+      const sunrise = k >= 0 ? new Date(daily.sunrise?.[k]).getTime() : NaN;
+      const sunset = k >= 0 ? new Date(daily.sunset?.[k]).getTime() : NaN;
+      if (Number.isFinite(sunrise) && Number.isFinite(sunset)) {
+        return eta.getTime() < sunrise || eta.getTime() > sunset;
+      }
+      return data.hourly.is_day?.[hourIdx] === 0;
+    }
+
+    // Tronçons de jour / de nuit de la trace (état du point météo le plus proche)
+    function splitRouteByLight(pts, lightRows) {
+      const parts = [];
+      let r = 0;
+      pts.forEach((p, idx) => {
+        while (
+          r < lightRows.length - 1 &&
+          Math.abs(lightRows[r + 1].distKm - p.distKm) <= Math.abs(lightRows[r].distKm - p.distKm)
+        ) r++;
+        const night = lightRows.length > 0 && lightRows[r].night;
+        let part = parts[parts.length - 1];
+        if (!part || part.night !== night) {
+          part = { night, points: idx > 0 ? [pts[idx - 1]] : [] }; // recouvre le point précédent : trace continue
+          parts.push(part);
+        }
+        part.points.push(p);
+      });
+      return parts;
+    }
+
+    // Plus grande (Math.max) ou plus petite (Math.min) valeur d'une série, null si aucune
+    function extremum(rows, key, fn) {
+      const values = rows.map((r) => r[key]).filter(Number.isFinite);
+      return values.length ? fn(...values) : null;
+    }
+
+    const levelOf = (levels, value) => levels.find(([max]) => value < max)[1];
+    const formatUv = (v) => (v === null ? "—" : `${v.toFixed(1)} (${levelOf(UV_LEVELS, v)})`);
+    const formatStorm = (v) => (v === null ? "—" : levelOf(STORM_LEVELS, v));
+    const formatVisibility = (m) =>
+      m === null ? "—" : `min. ${m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`}`;
+
     // Valeur horaire facultative, avec repli si elle est absente
     function hourlyOr(series, index, fallback) {
       return Array.isArray(series) && series[index] != null ? series[index] : fallback;
@@ -2065,6 +2247,7 @@
         temp,
         feelsLike: hourlyOr(hourly.apparent_temperature, i, temp),
         windSpeed,
+        windDir: hourlyOr(hourly.wind_direction_10m, i, 0),
         windGust: hourlyOr(hourly.wind_gusts_10m, i, windSpeed)
       };
     }
@@ -2108,7 +2291,7 @@
         const forecastAt = (pt, forecastIdx) => {
           const eta = new Date(startDate.getTime() + (pt.distKm / speedKmh) * 3600 * 1000);
           const hourly = allForecasts[forecastIdx].hourly;
-          return { eta, hourly, i: closestHourIndex(hourly.time, eta) };
+          return { eta, hourly, i: closestHourIndex(hourly.time, eta), data: allForecasts[forecastIdx] };
         };
 
         let maxWind = 0;
@@ -2120,22 +2303,31 @@
           return {
             ...cp,
             ...weather,
+            ...getRelativeWind(weather.windSpeed, weather.windDir, getRouteHeading(routePoints, cp.distKm)),
             sector: sectors[idx],
             eta,
             precip: Number(hourly.precipitation[i]) || 0,
+            precipProb: Number(hourlyOr(hourly.precipitation_probability, i, 0)),
             windArrow: windDegToSectorAndArrow(hourly.wind_direction_10m[i]).arrow,
             weatherText: wmoToFrench(hourly.weather_code[i])
           };
         });
 
         const enrichedSmooth5Km = smooth5KmPts.map((pt, idx) => {
-          const { hourly, i } = forecastAt(pt, smoothStart + idx);
+          const { eta, hourly, i, data } = forecastAt(pt, smoothStart + idx);
+          const weather = readCommonWeather(hourly, i);
+          const relative = getRelativeWind(weather.windSpeed, weather.windDir, getRouteHeading(routePoints, pt.distKm));
           return {
             distKm: pt.distKm,
-            ...readCommonWeather(hourly, i),
+            ...weather,
+            ...relative,
             precipMm: Number(hourly.precipitation[i]) || 0,
             precipProb: Number(hourlyOr(hourly.precipitation_probability, i, 0)),
-            cloudCover: Number(hourlyOr(hourly.cloud_cover, i, 0))
+            cloudCover: Number(hourlyOr(hourly.cloud_cover, i, 0)),
+            uv: hourlyOr(hourly.uv_index, i, null),
+            cape: hourlyOr(hourly.cape, i, null),
+            visibility: hourlyOr(hourly.visibility, i, null),
+            night: isNightAt(data, eta, i)
           };
         });
 
@@ -2153,7 +2345,11 @@
         checkpointRows = enrichedCps;
         smooth5KmRows = enrichedSmooth5Km;
 
-        updateSummary(totalDist, speedKmh, `${maxWind.toFixed(1)} km/h`);
+        updateSummary(totalDist, speedKmh, `${maxWind.toFixed(1)} km/h`, {
+          uv: formatUv(extremum(enrichedSmooth5Km, "uv", Math.max)),
+          storm: formatStorm(extremum(enrichedSmooth5Km, "cape", Math.max)),
+          visibility: formatVisibility(extremum(enrichedSmooth5Km, "visibility", Math.min))
+        });
         renderMap(routePoints, enrichedCps, enrichedWindRoute);
         renderCharts(routePoints);
         renderTable(enrichedCps);
@@ -2266,13 +2462,16 @@
         ctx.lineWidth = 6;
         ctx.lineJoin = "round";
         ctx.lineCap = "round";
-        ctx.beginPath();
-        routePoints.forEach((p, idx) => {
-          const pt = m.latLngToContainerPoint([p.lat, p.lon]);
-          if (idx === 0) ctx.moveTo(pt.x, pt.y);
-          else ctx.lineTo(pt.x, pt.y);
+        splitRouteByLight(routePoints, smooth5KmRows).forEach((part) => {
+          ctx.globalAlpha = part.night ? ROUTE_OPACITY_NIGHT : 1;
+          ctx.beginPath();
+          part.points.forEach((p, idx) => {
+            const pt = m.latLngToContainerPoint([p.lat, p.lon]);
+            if (idx === 0) ctx.moveTo(pt.x, pt.y);
+            else ctx.lineTo(pt.x, pt.y);
+          });
+          ctx.stroke();
         });
-        ctx.stroke();
         ctx.restore();
 
         const routeLen = routePoints[routePoints.length - 1].distKm;
@@ -2363,7 +2562,7 @@
 
       const palette = getThemePalette();
       const padding = 28;
-      const colXOffsets = [16, 100, 355, 425, 495, 675, 770, 855, 965, 1055];
+      const colXOffsets = [16, 100, 355, 425, 495, 670, 750, 830, 930, 1005];
       const colTitles = [
         "Distance",
         "Secteur",
@@ -2380,6 +2579,9 @@
       const width = tableWidth + padding * 2;
       const panelInnerW = tableWidth - 32;
 
+      const cardsPerRow = 4;
+      const cardRowsCount = Math.ceil(8 / cardsPerRow); // 8 cartes : 2 rangées
+      const cardsBlockH = cardRowsCount * 94 + 10;
       const mapBoxH = 380;
       const chartHeight = 250;
       const rowHeight = 32;
@@ -2387,9 +2589,9 @@
       const tableBoxH = 56 + tableRowsCount * rowHeight;
       const totalHeight =
         padding * 2 +
-        104 +
+        cardsBlockH +
         (mapBoxH + 52) +
-        4 * (chartHeight + 52) +
+        5 * (chartHeight + 52) +
         tableBoxH +
         20;
 
@@ -2398,6 +2600,7 @@
       const chartImages = [
         ["Température", "tempFeelsChart"],
         ["Vent", "windGustChart"],
+        ["Vent relatif", "relWindChart"],
         ["Précipitations et nuages", "precipCloudChart"],
         ["Profil altimétrique", "elevationChart"]
       ].map(([title, id]) => ({ title, src: exportCharts[id] }));
@@ -2408,7 +2611,10 @@
         ["DÉNIVELÉ POSITIF (D+)", "sumElevation"],
         metricModeEl.value === "pace" ? ["ALLURE (min/km)"] : ["VITESSE MOYENNE (km/h)"],
         ["DURÉE ESTIMÉE", "sumDuration"],
-        ["VENT MAXIMAL", "sumMaxWind"]
+        ["VENT MAXIMAL", "sumMaxWind"],
+        ["INDICE UV", "sumUv"],
+        ["RISQUE D'ORAGE", "sumStorm"],
+        ["VISIBILITÉ", "sumVisibility"]
       ].map(([label, id]) => ({
         label,
         val: id ? document.getElementById(id).textContent : metricValueEl.value.trim() || "—"
@@ -2419,18 +2625,19 @@
       const svgTitle = (title, dy) =>
         `<text x="${padding + 16}" y="${yCursor + dy}" font-family="system-ui, sans-serif" font-size="16" fill="${palette.text}" font-weight="700">${title}</text>`;
 
-      const cardW = (tableWidth - 12 * (cards.length - 1)) / cards.length;
+      const cardW = (tableWidth - 12 * (cardsPerRow - 1)) / cardsPerRow;
       let cardsSvg = "";
       cards.forEach((c, i) => {
-        const cx = padding + i * (cardW + 12);
+        const cx = padding + (i % cardsPerRow) * (cardW + 12);
+        const cy = yCursor + Math.floor(i / cardsPerRow) * 94;
         cardsSvg += `
-          <rect x="${cx}" y="${yCursor}" width="${cardW}" height="82" rx="10" fill="${palette.surface}" stroke="${palette.border}"/>
-          <text x="${cx + 14}" y="${yCursor + 26}" font-family="system-ui, sans-serif" font-size="12" fill="${palette.muted}" font-weight="600">${escapeXml(c.label)}</text>
-          <text x="${cx + 14}" y="${yCursor + 58}" font-family="system-ui, sans-serif" font-size="22" fill="${palette.text}" font-weight="700">${escapeXml(c.val)}</text>
+          <rect x="${cx}" y="${cy}" width="${cardW}" height="82" rx="10" fill="${palette.surface}" stroke="${palette.border}"/>
+          <text x="${cx + 14}" y="${cy + 26}" font-family="system-ui, sans-serif" font-size="12" fill="${palette.muted}" font-weight="600">${escapeXml(c.label)}</text>
+          <text x="${cx + 14}" y="${cy + 58}" font-family="system-ui, sans-serif" font-size="22" fill="${palette.text}" font-weight="700">${escapeXml(c.val)}</text>
         `;
       });
 
-      yCursor += 104;
+      yCursor += cardsBlockH;
       const mapImgX = padding + 16 + Math.round((panelInnerW - mapCapture.drawW) / 2);
       const mapImgY = yCursor + 32 + Math.round((mapBoxH - 44 - mapCapture.drawH) / 2);
       let sectionsSvg = `
