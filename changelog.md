@@ -9,7 +9,16 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et ce projet adhère au [Semantic Versioning](https://semver.org/).
 
-## [1.07] - 2026-12-03
+## [1.08] - 2026-12-06
+
+### Added
+- Ajout du graphe 'Pente'.
+- Ajout d'une icône lune à côté de l'heure dans les points de passage si on est pas de jour.
+
+### Changed
+- La trace est plus opaque sur les portions on est pas de jour.
+
+## [1.07] - 2026-12-05
 
 ### Added
 - Ajout de l'écran de réglage des préférences utilisateurs.

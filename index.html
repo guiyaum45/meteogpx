@@ -547,6 +547,13 @@
           <canvas id="precipCloudChart"></canvas>
         </div>
       </section>
+	  
+      <section class="panel">
+        <h2>Pente</h2>
+        <div class="chart-box">
+          <canvas id="slopeChart"></canvas>
+        </div>
+      </section>	  
 
       <section class="panel">
         <h2>Profil altimétrique</h2>
@@ -631,6 +638,7 @@
     let windGustChart = null;
     let relWindChart = null;
     let precipCloudChart = null;
+	let slopeChart = null;
 
     const map = L.map("map", { preferCanvas: true }).setView([46.6, 2.4], 6);
     const OSM_TILE_SPEC = {
@@ -1711,7 +1719,7 @@
         })
           .bindPopup(
             `<strong>${cp.distKm.toFixed(1)} km — ${cp.sector}</strong><br/>` +
-              `Heure : ${formatTimeHM(cp.eta)}<br/>` +
+              `Heure : ${formatTimeHM(cp.eta)}${cp.night ? " 🌑" : ""}<br/>` +
               `Météo : ${cp.weatherText}<br/>` +
               `Température : ${formatTemp(cp.temp)}<br/>` +
               `Ressenti : ${formatTemp(cp.feelsLike)}<br/>` +
@@ -1854,6 +1862,16 @@
         const span = pts[j].distKm - pts[j - 1].distKm;
         const t = span > 0 ? Math.min(1, Math.max(0, (p.distKm - pts[j - 1].distKm) / span)) : 1;
         return Math.round(cumGain[j - 1] + (cumGain[j] - cumGain[j - 1]) * t);
+      });
+    }
+
+    // Pente (%) en chaque point du profil lissé : différence centrée sur les deux voisins
+    function getSlopeSeries(profilePts) {
+      return profilePts.map((p, i) => {
+        const a = profilePts[Math.max(0, i - 1)];
+        const b = profilePts[Math.min(profilePts.length - 1, i + 1)];
+        if (a.ele === null || b.ele === null || b.distKm <= a.distKm) return null;
+        return ((b.ele - a.ele) / ((b.distKm - a.distKm) * 1000)) * 100;
       });
     }
 
@@ -2049,6 +2067,37 @@
         { y: relWindY }
       );
 
+      // Pente : orange au-dessus de zéro (montée), violet en dessous (descente)
+      const slopes = getSlopeSeries(profilePts);
+      const slopeLimit = Math.max(5, Math.ceil(Math.max(0, ...slopes.filter((v) => v !== null).map(Math.abs)) / 5) * 5);
+      const slopeY = axisOptions(palette, "Pente (%)", { min: -slopeLimit, max: slopeLimit });
+      slopeY.ticks.callback = (v) => `${v} %`;
+      slopeY.grid = { color: (c) => (c.tick.value === 0 ? palette.muted : palette.gridColor) };
+
+      const slopeChartConfig = areaChartConfig(
+        palette,
+        tooltipsEnabled,
+        profilePts.map((p) => `${p.distKm.toFixed(1)} km`),
+        [
+          areaDataset("Pente positive", slopes.map((v) => (v === null ? null : Math.max(v, 0))), COLORS_ORANGE, 2, {
+            fill: "origin",
+            cubicInterpolationMode: "monotone"
+          }),
+          areaDataset(
+            "Pente négative",
+            slopes.map((v) => (v === null ? null : Math.min(v, 0))),
+            [COLORS_VIOLET[0], COLORS_VIOLET[2], COLORS_VIOLET[1]], // dégradé inversé : plus dense vers le bas
+            1,
+            { fill: "origin", cubicInterpolationMode: "monotone" }
+          )
+        ],
+        (ctx) => {
+          if (ctx.datasetIndex !== 0) return []; // une seule infobulle pour les deux séries
+          const v = slopes[ctx.dataIndex];
+          return v === null ? "Pente : —" : `Pente : ${v > 0 ? "+" : ""}${v.toFixed(1)} %`;
+        },
+        { y: slopeY }
+      );
       const checkpointKm = intermediateCheckpoints(checkpointRows, pts[pts.length - 1].distKm).map((cp) => cp.distKm);
       const smoothKm = smooth5KmRows.map((r) => r.distKm);
       const withCheckpointLines = (config, axisKm) => {
@@ -2057,6 +2106,7 @@
       };
 
       return {
+        slopeChart: withCheckpointLines(slopeChartConfig, profilePts.map((p) => p.distKm)),	  
         elevationChart: withCheckpointLines(elevationConfig, profilePts.map((p) => p.distKm)),
         tempFeelsChart: withCheckpointLines(tempFeelsChartConfig, smoothKm),
         windGustChart: withCheckpointLines(windGustChartConfig, smoothKm),
@@ -2067,6 +2117,7 @@
 
     function renderCharts(pts) {
       const configs = buildChartConfigs(pts, areChartTooltipsEnabled());
+      slopeChart = replaceChart(slopeChart, "slopeChart", configs.slopeChart);	  
       elevationChart = replaceChart(elevationChart, "elevationChart", configs.elevationChart);
       tempFeelsChart = replaceChart(tempFeelsChart, "tempFeelsChart", configs.tempFeelsChart);
       windGustChart = replaceChart(windGustChart, "windGustChart", configs.windGustChart);
@@ -2117,7 +2168,7 @@
       return [
         `${r.distKm.toFixed(1)} km`,
         r.sector,
-        formatTimeHM(r.eta),
+        formatTimeHM(r.eta) + (r.night ? " 🌑" : ""),
         r.ele !== null ? `${Math.round(r.ele)} m` : "—",
         r.weatherText,
         formatTemp(r.temp),
@@ -2296,7 +2347,7 @@
 
         let maxWind = 0;
         const enrichedCps = cps.map((cp, idx) => {
-          const { eta, hourly, i } = forecastAt(cp, idx);
+          const { eta, hourly, i, data } = forecastAt(cp, idx);
           const weather = readCommonWeather(hourly, i);
           if (weather.windSpeed > maxWind) maxWind = weather.windSpeed;
 
@@ -2306,6 +2357,7 @@
             ...getRelativeWind(weather.windSpeed, weather.windDir, getRouteHeading(routePoints, cp.distKm)),
             sector: sectors[idx],
             eta,
+			night: isNightAt(data, eta, i),
             precip: Number(hourly.precipitation[i]) || 0,
             precipProb: Number(hourlyOr(hourly.precipitation_probability, i, 0)),
             windArrow: windDegToSectorAndArrow(hourly.wind_direction_10m[i]).arrow,
@@ -2591,7 +2643,7 @@
         padding * 2 +
         cardsBlockH +
         (mapBoxH + 52) +
-        5 * (chartHeight + 52) +
+        6 * (chartHeight + 52) +
         tableBoxH +
         20;
 
@@ -2602,6 +2654,7 @@
         ["Vent", "windGustChart"],
         ["Vent relatif", "relWindChart"],
         ["Précipitations et nuages", "precipCloudChart"],
+		["Pente", "slopeChart"],
         ["Profil altimétrique", "elevationChart"]
       ].map(([title, id]) => ({ title, src: exportCharts[id] }));
 
