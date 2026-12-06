@@ -318,6 +318,89 @@
       font-weight: 700;
     }
 
+    .chart-legend {
+      position: relative;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: center;
+      gap: 4px 10px;
+      margin-bottom: 4px;
+      font-size: 12px;
+      color: var(--text);
+    }
+
+    .chart-legend[hidden] {
+      display: none;
+    }
+
+    .legend-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .legend-line {
+      width: 16px;
+      border-top: 3px solid var(--c);
+      border-radius: 2px;
+    }
+
+    .legend-line.dashed {
+      border-top-style: dashed;
+    }
+
+    .legend-help {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 17px;
+      height: 17px;
+      padding: 0;
+      border: 1px solid var(--muted);
+      border-radius: 50%;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.7rem;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    .info-bubble {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 20;
+      width: 320px;
+      max-width: 100%;
+      padding: 12px 14px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface);
+      color: var(--text);
+      font-size: 0.85rem;
+      line-height: 1.4;
+      box-shadow: 0 8px 24px rgba(15, 23, 42, 0.18);
+    }
+
+    .info-bubble[hidden] {
+      display: none;
+    }
+
+    .info-bubble p {
+      margin: 0 0 8px 0;
+    }
+
+    .info-bubble ul {
+      margin: 0;
+      padding-left: 18px;
+    }
+
+    .info-bubble li {
+      margin: 4px 0;
+    }
+
     .sub-note {
       margin: -4px 0 10px 0;
       font-size: 0.78rem;
@@ -425,8 +508,7 @@
       </section>
 
       <div class="status settings-note" id="settingsNote"></div>
-	  
-	  <div class="status settings-copyright">
+      <div class="status settings-copyright">
         <div>© 2026 Guillaume Q1</div>
 		<div>Réalisé avec Claude Sonnet 5.5 & Gemini Flash 3.8</div>
         <div>Données météo : Open-Meteo</div>
@@ -522,6 +604,23 @@
 
       <section class="panel">
         <h2>Température</h2>
+        <div class="chart-legend" id="tempLegend" hidden>
+          <span class="legend-item"><span class="legend-line" style="--c: var(--legend-violet)"></span>Température</span>
+          <span class="legend-item"><span class="legend-line" style="--c: var(--legend-orange)"></span>Ressenti</span>
+          <span class="legend-item">
+            <span class="legend-line dashed" style="--c: var(--dew-color)"></span>Point de rosée
+            <button type="button" class="legend-help" id="dewInfoBtn" aria-label="Qu'est-ce que le point de rosée ?" aria-haspopup="dialog" aria-expanded="false" aria-controls="dewInfo">?</button>
+          </span>
+          <div class="info-bubble" id="dewInfo" role="dialog" aria-label="Point de rosée" hidden>
+            <p>C'est la température à laquelle l'air devient saturé, donc à laquelle la condensation commence.</p>
+            <p>Ce qui compte, c'est l'écart avec la température réelle.</p>
+            <ul>
+              <li><strong>Plus de 5 °C d'écart :</strong> air sec, sensation confortable.</li>
+              <li><strong>Entre 2 et 5 °C :</strong> air humide.</li>
+              <li><strong>Moins de 2 °C :</strong> risque de brume ou de brouillard, vêtements qui ne sèchent plus, descente froide et moite.</li>
+            </ul>
+          </div>
+        </div>
         <div class="chart-box">
           <canvas id="tempFeelsChart"></canvas>
         </div>
@@ -547,13 +646,13 @@
           <canvas id="precipCloudChart"></canvas>
         </div>
       </section>
-	  
+
       <section class="panel">
         <h2>Pente</h2>
         <div class="chart-box">
           <canvas id="slopeChart"></canvas>
         </div>
-      </section>	  
+      </section>
 
       <section class="panel">
         <h2>Profil altimétrique</h2>
@@ -638,7 +737,7 @@
     let windGustChart = null;
     let relWindChart = null;
     let precipCloudChart = null;
-	let slopeChart = null;
+    let slopeChart = null;
 
     const map = L.map("map", { preferCanvas: true }).setView([46.6, 2.4], 6);
     const OSM_TILE_SPEC = {
@@ -1502,7 +1601,7 @@
 
       const url =
         `https://api.open-meteo.com/v1/forecast?latitude=${pt.lat.toFixed(5)}&longitude=${pt.lon.toFixed(5)}` +
-        `&hourly=temperature_2m,apparent_temperature,precipitation,precipitation_probability,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code,uv_index,cape,visibility,is_day` +
+        `&hourly=temperature_2m,apparent_temperature,dew_point_2m,precipitation,precipitation_probability,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code,uv_index,cape,visibility,is_day` +
         `&daily=sunrise,sunset` +
         `&forecast_days=16&timezone=auto`;
       const res = await fetch(url);
@@ -1719,7 +1818,7 @@
         })
           .bindPopup(
             `<strong>${cp.distKm.toFixed(1)} km — ${cp.sector}</strong><br/>` +
-              `Heure : ${formatTimeHM(cp.eta)}${cp.night ? " 🌑" : ""}<br/>` +
+              `Heure : ${formatTimeHM(cp.eta)}<br/>` +
               `Météo : ${cp.weatherText}<br/>` +
               `Température : ${formatTemp(cp.temp)}<br/>` +
               `Ressenti : ${formatTemp(cp.feelsLike)}<br/>` +
@@ -1752,6 +1851,26 @@
 
     const COLORS_ORANGE = ["#f97316", "rgba(249, 115, 22, 0.55)", "rgba(253, 186, 116, 0.14)"];
     const COLORS_VIOLET = ["#8b5cf6", "rgba(139, 92, 246, 0.62)", "rgba(196, 181, 253, 0.18)"];
+    const COLORS_CYAN = ["#06b6d4", "rgba(6, 182, 212, 0.55)", "rgba(103, 232, 249, 0.14)"];
+    document.documentElement.style.setProperty("--legend-violet", COLORS_VIOLET[0]);
+    document.documentElement.style.setProperty("--legend-orange", COLORS_ORANGE[0]);
+    document.documentElement.style.setProperty("--dew-color", COLORS_CYAN[0]);
+
+    // Info-bulle "Point de rosée" : s'ouvre / se ferme au clic, se ferme aussi en cliquant ailleurs ou avec Échap
+    const dewInfoBtn = document.getElementById("dewInfoBtn");
+    const dewInfoEl = document.getElementById("dewInfo");
+    function setDewInfoOpen(open) {
+      dewInfoEl.hidden = !open;
+      dewInfoBtn.setAttribute("aria-expanded", String(open));
+    }
+    dewInfoBtn.addEventListener("click", () => setDewInfoOpen(dewInfoEl.hidden));
+    document.addEventListener("pointerdown", (e) => {
+      if (!dewInfoEl.hidden && !dewInfoEl.contains(e.target) && !dewInfoBtn.contains(e.target)) setDewInfoOpen(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") setDewInfoOpen(false);
+    });
+
     const COLORS_GRAY = ["#94a3b8", "rgba(148, 163, 184, 0.52)", "rgba(203, 213, 225, 0.14)"];
 
     function areaDataset(label, data, [borderColor, topColor, bottomColor], order, extra) {
@@ -1973,7 +2092,7 @@
 
       const smoothLabels = smooth5KmRows.map((r) => `${r.distKm.toFixed(1)} km`);
       const series = (field, digits = 1) =>
-        smooth5KmRows.map((r) => Number(r[field].toFixed(digits)));
+        smooth5KmRows.map((r) => (r[field] === null ? null : Number(r[field].toFixed(digits))));
 
       const tempFeelsChartConfig = areaChartConfig(
         palette,
@@ -1981,11 +2100,23 @@
         smoothLabels,
         [
           areaDataset("Ressenti", series("feelsLike"), COLORS_ORANGE, 2),
-          areaDataset("Température", series("temp"), COLORS_VIOLET, 1)
+          areaDataset("Température", series("temp"), COLORS_VIOLET, 1),
+          areaDataset("Point de rosée", series("dewPoint"), COLORS_CYAN, 0, { fill: false, borderWidth: 2, borderDash: [6, 4] })
         ],
-        (ctx) => `${ctx.dataset.label} : ${Number(ctx.parsed.y).toFixed(1)} °C`,
+        (ctx) => {
+          if (ctx.dataset.label === "Point de rosée") {
+            // Infobulle : écart avec la température plutôt que la valeur du point de rosée
+            const r = smooth5KmRows[ctx.dataIndex];
+            return r.dewPoint === null ? "Point de rosée : —" : `Écart point de rosée : ${(r.temp - r.dewPoint).toFixed(1)} °C`;
+          }
+          return `${ctx.dataset.label} : ${Number(ctx.parsed.y).toFixed(1)} °C`;
+        },
         { y: axisOptions(palette, "Température (°C)") }
       );
+
+      // Légende de l'export : Température, Ressenti, Point de rosée
+      const tempLegendRank = { "Température": 0, "Ressenti": 1, "Point de rosée": 2 };
+      tempFeelsChartConfig.options.plugins.legend.labels.sort = (a, b) => tempLegendRank[a.text] - tempLegendRank[b.text];
 
       const windGustChartConfig = areaChartConfig(
         palette,
@@ -2035,7 +2166,7 @@
       const headwinds = series("headwind");
       const windLimit = Math.max(10, Math.ceil(Math.max(0, ...headwinds.map(Math.abs)) / 5) * 5);
       const relWindY = axisOptions(palette, "Vent relatif (km/h)", { min: -windLimit, max: windLimit });
-      relWindY.ticks.callback = (v) => (v > 0 ? `${v} face` : v < 0 ? `${-v} dos` : "0");
+      relWindY.ticks.callback = (v) => (v > 0 ? `+${v}` : `${v}`);
       relWindY.grid = { color: (c) => (c.tick.value === 0 ? palette.muted : palette.gridColor) };
 
       const relWindChartConfig = areaChartConfig(
@@ -2071,7 +2202,6 @@
       const slopes = getSlopeSeries(profilePts);
       const slopeLimit = Math.max(5, Math.ceil(Math.max(0, ...slopes.filter((v) => v !== null).map(Math.abs)) / 5) * 5);
       const slopeY = axisOptions(palette, "Pente (%)", { min: -slopeLimit, max: slopeLimit });
-      slopeY.ticks.callback = (v) => `${v} %`;
       slopeY.grid = { color: (c) => (c.tick.value === 0 ? palette.muted : palette.gridColor) };
 
       const slopeChartConfig = areaChartConfig(
@@ -2098,6 +2228,7 @@
         },
         { y: slopeY }
       );
+
       const checkpointKm = intermediateCheckpoints(checkpointRows, pts[pts.length - 1].distKm).map((cp) => cp.distKm);
       const smoothKm = smooth5KmRows.map((r) => r.distKm);
       const withCheckpointLines = (config, axisKm) => {
@@ -2106,7 +2237,7 @@
       };
 
       return {
-        slopeChart: withCheckpointLines(slopeChartConfig, profilePts.map((p) => p.distKm)),	  
+        slopeChart: withCheckpointLines(slopeChartConfig, profilePts.map((p) => p.distKm)),
         elevationChart: withCheckpointLines(elevationConfig, profilePts.map((p) => p.distKm)),
         tempFeelsChart: withCheckpointLines(tempFeelsChartConfig, smoothKm),
         windGustChart: withCheckpointLines(windGustChartConfig, smoothKm),
@@ -2117,7 +2248,12 @@
 
     function renderCharts(pts) {
       const configs = buildChartConfigs(pts, areChartTooltipsEnabled());
-      slopeChart = replaceChart(slopeChart, "slopeChart", configs.slopeChart);	  
+      // À l'écran, la légende du graphe de température est en HTML (avec l'info-bulle du point de rosée)
+      configs.tempFeelsChart.options.plugins.legend.display = false;
+      // Légende visible uniquement une fois les prévisions chargées
+      document.getElementById("tempLegend").hidden = smooth5KmRows.length === 0;
+      if (smooth5KmRows.length === 0) setDewInfoOpen(false);
+      slopeChart = replaceChart(slopeChart, "slopeChart", configs.slopeChart);
       elevationChart = replaceChart(elevationChart, "elevationChart", configs.elevationChart);
       tempFeelsChart = replaceChart(tempFeelsChart, "tempFeelsChart", configs.tempFeelsChart);
       windGustChart = replaceChart(windGustChart, "windGustChart", configs.windGustChart);
@@ -2297,6 +2433,7 @@
       return {
         temp,
         feelsLike: hourlyOr(hourly.apparent_temperature, i, temp),
+        dewPoint: hourlyOr(hourly.dew_point_2m, i, null),
         windSpeed,
         windDir: hourlyOr(hourly.wind_direction_10m, i, 0),
         windGust: hourlyOr(hourly.wind_gusts_10m, i, windSpeed)
@@ -2357,7 +2494,7 @@
             ...getRelativeWind(weather.windSpeed, weather.windDir, getRouteHeading(routePoints, cp.distKm)),
             sector: sectors[idx],
             eta,
-			night: isNightAt(data, eta, i),
+            night: isNightAt(data, eta, i),
             precip: Number(hourly.precipitation[i]) || 0,
             precipProb: Number(hourlyOr(hourly.precipitation_probability, i, 0)),
             windArrow: windDegToSectorAndArrow(hourly.wind_direction_10m[i]).arrow,
@@ -2654,7 +2791,7 @@
         ["Vent", "windGustChart"],
         ["Vent relatif", "relWindChart"],
         ["Précipitations et nuages", "precipCloudChart"],
-		["Pente", "slopeChart"],
+        ["Pente", "slopeChart"],
         ["Profil altimétrique", "elevationChart"]
       ].map(([title, id]) => ({ title, src: exportCharts[id] }));
 

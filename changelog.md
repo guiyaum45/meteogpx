@@ -14,9 +14,13 @@ Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) 
 ### Added
 - Ajout du graphe 'Pente'.
 - Ajout d'une icône lune à côté de l'heure dans les points de passage si on est pas de jour.
+- Ajout de la courbe 'Point de rosée' sur le graphe 'Température'.
 
 ### Changed
 - La trace est plus opaque sur les portions on est pas de jour.
+
+### Fixed
+- Libellés des ordonnées pour 'Pente' et 'Vent relatif'.
 
 ## [1.07] - 2026-12-05
 
