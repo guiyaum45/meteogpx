@@ -18,6 +18,9 @@
     crossorigin=""
   ></script>
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.css">
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/flatpickr.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/flatpickr@4.6.13/dist/l10n/fr.js"></script>
   <style>
     :root {
       color-scheme: light;
@@ -54,6 +57,40 @@
     * {
       box-sizing: border-box;
     }
+	
+	/* Calendrier de choix du départ (flatpickr) aux couleurs de l'application */
+	.flatpickr-calendar {
+	  background: var(--surface-alt);
+	  border: 1px solid var(--border);
+	  box-shadow: var(--shadow);
+	  color: var(--text);
+	}
+	.flatpickr-calendar.arrowTop:before,
+	.flatpickr-calendar.arrowTop:after,
+	.flatpickr-calendar.arrowBottom:before,
+	.flatpickr-calendar.arrowBottom:after { display: none; }
+	.flatpickr-months .flatpickr-month,
+	.flatpickr-current-month .flatpickr-monthDropdown-months,
+	.flatpickr-current-month input.cur-year,
+	span.flatpickr-weekday { background: transparent; color: var(--text); fill: var(--text); }
+	.flatpickr-monthDropdown-months option { background: var(--surface-alt); color: var(--text); }
+	span.flatpickr-weekday { color: var(--muted); font-weight: 600; }
+	.flatpickr-months .flatpickr-prev-month svg,
+	.flatpickr-months .flatpickr-next-month svg { fill: var(--text); }
+	.flatpickr-day { color: var(--text); }
+	.flatpickr-day.prevMonthDay,
+	.flatpickr-day.nextMonthDay { color: var(--muted); opacity: 0.6; }
+	.flatpickr-day:hover { background: var(--btn-bg); border-color: var(--btn-bg); }
+	.flatpickr-day.today { border-color: #a78bfa; }
+	.flatpickr-day.selected,
+	.flatpickr-day.selected:hover { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+	.flatpickr-time { border-top: 1px solid var(--border) !important; }
+	.flatpickr-time input,
+	.flatpickr-time .flatpickr-time-separator { color: var(--text); background: transparent; }
+	.flatpickr-time input:hover,
+	.flatpickr-time input:focus { background: var(--btn-bg); }
+	.numInputWrapper span.arrowUp:after { border-bottom-color: var(--muted); }
+	.numInputWrapper span.arrowDown:after { border-top-color: var(--muted); }	
 
     body {
       margin: 0;
@@ -168,6 +205,18 @@
     .stepper button:last-child {
       border-radius: 0 8px 8px 0;
     }
+	
+	.date-stepper input.form-control {
+	  border-radius: 8px 0 0 8px;
+	  text-align: left;
+	  cursor: default;
+	}
+
+	.date-stepper button {
+	  display: flex;
+	  align-items: center;
+	  justify-content: center;
+	}
 
     .actions-row {
       display: flex;
@@ -604,6 +653,53 @@
       font-weight: 700;
       color: var(--muted);
     }
+	
+	/* Android : un point de passage = une vignette */
+	@media (max-width: 640px) {
+	  .table-wrap { overflow: visible; }
+	  table, tbody, tr { display: block; }
+	  thead { display: none; }
+	  tbody { display: grid; gap: 10px; }
+	  tbody tr {
+		display: grid;
+		grid-template-columns: 1fr 1fr;
+		grid-template-areas:
+		  "dist heure"
+		  "sect sect"
+		  "meteo meteo"
+		  "temp ress"
+		  "vent rafale"
+		  "pluie alt";
+		gap: 8px 12px;
+		padding: 12px 14px;
+		border: 1px solid var(--border);
+		border-radius: 12px;
+		background: var(--surface-alt);
+	  }
+	  tbody td { display: block; padding: 0; border: none; min-width: 0; }
+	  tbody td::before {
+		content: attr(data-label);
+		display: block;
+		font-size: 0.68rem;
+		letter-spacing: 0.05em;
+		text-transform: uppercase;
+		color: var(--muted);
+	  }
+	  tbody td:nth-child(1) { grid-area: dist; font-size: 1.15rem; font-weight: 700; }
+	  tbody td:nth-child(2) { grid-area: sect; color: var(--muted); }
+	  tbody td:nth-child(3) { grid-area: heure; text-align: right; font-size: 1.15rem; font-weight: 700; }
+	  tbody td:nth-child(4) { grid-area: alt; }
+	  tbody td:nth-child(5) { grid-area: meteo; font-weight: 600; padding: 6px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+	  tbody td:nth-child(6) { grid-area: temp; }
+	  tbody td:nth-child(7) { grid-area: ress; }
+	  tbody td:nth-child(8) { grid-area: vent; }
+	  tbody td:nth-child(9) { grid-area: rafale; }
+	  tbody td:nth-child(10) { grid-area: pluie; }
+	  tbody td:nth-child(1)::before,
+	  tbody td:nth-child(2)::before,
+	  tbody td:nth-child(3)::before,
+	  tbody td:nth-child(5)::before { display: none; }
+	}	
 
     .leaflet-div-icon {
       background: transparent;
@@ -683,7 +779,12 @@
 
         <div class="field">
           <label for="startDate">Départ</label>
-          <input type="datetime-local" id="startDate" />
+	      <div class="stepper date-stepper">
+		    <input type="text" id="startDate" />
+		    <button type="button" id="startDateBtn" aria-label="Ouvrir le calendrier">
+			  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4.5" width="18" height="16.5" rx="2.5"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/></svg>
+		    </button>
+		  </div>
         </div>
 
         <div class="field field-no-title">
@@ -885,6 +986,20 @@
     const modeToggleBtns = document.querySelectorAll(".toggle-btn");
     const stepKmInputEl = document.getElementById("stepKmText");
     const startDateEl = document.getElementById("startDate");
+	// Calendrier français avec jour de la semaine ; startDateEl garde la valeur « AAAA-MM-JJTHH:mm »
+	const startDatePicker = flatpickr(startDateEl, {
+	  locale: { ...flatpickr.l10ns.fr, firstDayOfWeek: 1 },
+	  enableTime: true,
+	  time_24hr: true,
+	  minuteIncrement: 5,
+	  dateFormat: "Y-m-d\\TH:i",
+	  altInput: true,
+	  altFormat: "l d/m/Y H:i",
+	  disableMobile: true,
+	  allowInput: false,   // texte de la date non modifiable au clavier
+	  clickOpens: false,   // ouverture uniquement via l'icône calendrier
+	});
+	document.getElementById("startDateBtn").addEventListener("click", () => startDatePicker.open());
     const gpxFileEl = document.getElementById("gpxFile");
     const updateBtn = document.getElementById("updateBtn");
     const exportImgBtn = document.getElementById("exportImgBtn");
@@ -1423,6 +1538,7 @@
       const now = new Date();
       now.setMinutes(now.getMinutes() - now.getTimezoneOffset());
       startDateEl.value = now.toISOString().slice(0, 16);
+	  startDatePicker.setDate(startDateEl.value, false);	  
     }
 
     // "5:30", "5,30" ou "5.5" (minutes décimales) -> secondes, ou null si invalide
@@ -2555,9 +2671,9 @@
       }
 
       tbody.innerHTML = rows
-        .map((r) => `<tr>${getRowCells(r).map((v) => `<td>${v}</td>`).join("")}</tr>`)
-        .join("");
+        .map((r) => `<tr>${getRowCells(r).map((v, i) => `<td data-label="${TABLE_LABELS[i]}">${v}</td>`).join("")}</tr>`)
     }
+	const TABLE_LABELS = ["Distance", "Secteur", "Heure", "Altitude", "Météo", "Température", "Ressenti", "Vent", "Rafale", "Pluie"];
 
     function setStatus(message, isError = false) {
       statusMsgEl.textContent = message;

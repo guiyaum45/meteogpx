@@ -9,6 +9,16 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et ce projet adhère au [Semantic Versioning](https://semver.org/).
 
+## [1.09] - 2026-12-09
+
+### Changed
+- Le champ 'Départ' est obtenu depuis la librairie flatpickr est n'est plus un champ date.
+- Le champ 'Vitesse moyenne/Allure moyenne' est un toggle button.
+- Le champ 'Prévision tous les kms' est un slider.
+
+### Fixed
+- Le tableau s'affiche sous forme de vignette sous Android.
+
 ## [1.08] - 2026-12-06
 
 ### Added
