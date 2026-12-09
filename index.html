@@ -2670,8 +2670,9 @@
         return;
       }
 
-      tbody.innerHTML = rows
-        .map((r) => `<tr>${getRowCells(r).map((v, i) => `<td data-label="${TABLE_LABELS[i]}">${v}</td>`).join("")}</tr>`)
+	  tbody.innerHTML = rows
+	    .map((r) => `<tr>${getRowCells(r).map((v, i) => `<td data-label="${TABLE_LABELS[i]}">${v}</td>`).join("")}</tr>`)
+	    .join("");
     }
 	const TABLE_LABELS = ["Distance", "Secteur", "Heure", "Altitude", "Météo", "Température", "Ressenti", "Vent", "Rafale", "Pluie"];
 
