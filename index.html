@@ -289,8 +289,11 @@
 	.controls-grid > * { min-width: 0; }
 
 	@media (max-width: 640px) {
+	  .controls-grid {
+		grid-template-columns: minmax(0, 1fr);
+	  }
 	  .field-wide {
-		grid-column: 1 / -1;
+		grid-column: auto;
 	  }
 	}
 
