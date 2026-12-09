@@ -90,7 +90,7 @@
 
     .controls-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 12px;
       align-items: end;
     }
@@ -252,6 +252,159 @@
       text-align: center;
       font-size: 0.65rem;
     }
+	
+    .toggle {
+      display: flex;
+      height: 38px;
+      padding: 3px;
+      gap: 3px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--btn-bg);
+	  min-width: 0;
+    }
+
+    .toggle-btn {
+      flex: 1;
+      height: auto;
+      padding: 0 14px;
+      border: none;
+      border-radius: 6px;
+      background: transparent;
+      color: var(--muted);
+      font-size: 0.78rem;
+      letter-spacing: 0.05em;
+      text-transform: uppercase;
+    }
+
+    .toggle-btn[aria-pressed="true"] {
+      background: #6d28d9;
+      color: #fff;
+    }
+
+	.field-wide {
+	  grid-column: 1;
+	}
+
+	.controls-grid > * { min-width: 0; }
+
+	@media (max-width: 640px) {
+	  .field-wide {
+		grid-column: 1 / -1;
+	  }
+	}
+
+    .slider {
+      --thumb: 16px;
+      padding: 6px 16px 0;
+    }
+
+    .slider.has-above {
+      padding-top: 32px;
+    }
+
+    .slider input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      display: block;
+      width: 100%;
+      height: 20px;
+      margin: 0;
+      padding: 0;
+      border: none;
+      background: transparent;
+      cursor: pointer;
+    }
+
+    .slider input[type="range"]::-webkit-slider-runnable-track {
+      height: 4px;
+      border-radius: 2px;
+      background: linear-gradient(to right, #6d28d9 var(--pct, 0%), var(--border) var(--pct, 0%));
+    }
+
+    .slider input[type="range"]::-moz-range-track {
+      height: 4px;
+      border-radius: 2px;
+      background: var(--border);
+    }
+
+    .slider input[type="range"]::-moz-range-progress {
+      height: 4px;
+      border-radius: 2px;
+      background: #6d28d9;
+    }
+
+    .slider input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      width: var(--thumb);
+      height: var(--thumb);
+      margin-top: calc((4px - var(--thumb)) / 2);
+      border: none;
+      border-radius: 50%;
+      background: #6d28d9;
+      box-shadow: none;
+    }
+
+    .slider input[type="range"]::-moz-range-thumb {
+      width: var(--thumb);
+      height: var(--thumb);
+      border: none;
+      border-radius: 50%;
+      background: #6d28d9;
+      box-shadow: none;
+    }
+
+    .slider-ticks {
+      position: relative;
+      height: 34px;
+      margin: 0 calc(var(--thumb) / 2);
+    }
+
+    .slider-tick {
+      position: absolute;
+      top: 0;
+      transform: translateX(-50%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+      height: auto;
+      padding: 0;
+      border: none;
+      background: none;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+
+    .slider-tick::before {
+      content: "";
+      width: 2px;
+      height: 7px;
+      border-radius: 1px;
+      background: var(--muted);
+      opacity: 0.55;
+    }
+
+    .slider-tick.above {
+      top: auto;
+      bottom: calc(100% + 16px);
+      flex-direction: column-reverse;
+    }
+
+    .slider-tick.is-active {
+      color: #6d28d9;
+    }
+
+    body[data-theme="dark"] .slider-tick.is-active {
+      color: #a78bfa;
+    }
+
+    .slider-tick.is-active::before {
+      background: #6d28d9;
+      opacity: 1;
+    }	
 
     button {
       height: 38px;
@@ -531,10 +684,11 @@
         </div>
 
         <div class="field field-no-title">
-          <select id="metricMode" aria-label="Type de cadence">
-            <option value="speed" selected>Vitesse moyenne</option>
-            <option value="pace">Allure moyenne</option>
-          </select>
+          <div class="toggle" role="group" aria-label="Type de cadence">
+            <button type="button" class="toggle-btn" data-mode="speed" aria-pressed="true">Vitesse</button>
+            <button type="button" class="toggle-btn" data-mode="pace" aria-pressed="false">Allure</button>
+          </div>
+          <input type="hidden" id="metricMode" value="speed" />
         </div>
 
         <div class="field">
@@ -546,9 +700,12 @@
           </div>
         </div>
 
-        <div class="field">
+        <div class="field field-wide">
           <label id="stepKmLabel" for="stepKmText">Prévision tous les kms</label>
-          <select id="stepKm" hidden></select>
+          <div class="slider" id="stepKmSliderWrap" hidden>
+            <input type="range" id="stepKmSlider" step="any" />
+            <div class="slider-ticks" id="stepKmTicks"></div>
+          </div>
           <input type="text" id="stepKmText" value="5" inputmode="decimal" />
         </div>
       </div>
@@ -719,7 +876,10 @@
     const metricModeEl = document.getElementById("metricMode");
     const metricValueLabelEl = document.getElementById("metricValueLabel");
     const metricValueEl = document.getElementById("metricValue");
-    const stepKmSelectEl = document.getElementById("stepKm");
+    const stepKmSliderWrapEl = document.getElementById("stepKmSliderWrap");
+    const stepKmSliderEl = document.getElementById("stepKmSlider");
+    const stepKmTicksEl = document.getElementById("stepKmTicks");
+    const modeToggleBtns = document.querySelectorAll(".toggle-btn");
     const stepKmInputEl = document.getElementById("stepKmText");
     const startDateEl = document.getElementById("startDate");
     const gpxFileEl = document.getElementById("gpxFile");
@@ -944,35 +1104,96 @@
       return metricModeEl.value === "pace" ? "pace" : "speed";
     }
 
-    // Liste déroulante si la configuration fournit des pas pour le mode, sinon champ texte libre
+    // Curseur à valeurs imposées si la configuration fournit des pas pour le mode, sinon champ texte libre
+    let stepKmValues = [];
+    let stepKmCurrent = null;
+
+    const formatStepKmLabel = (v) => `${v} ${v > 1 ? "kms" : "km"}`;
+
+    // Échelle linéaire : l'écart entre deux marques est proportionnel à la différence de leurs valeurs
+    function stepKmFraction(value) {
+      const min = stepKmValues[0];
+      const max = stepKmValues[stepKmValues.length - 1];
+      return max > min ? (value - min) / (max - min) : 0;
+    }
+
+    function selectStepKm(value) {
+      stepKmCurrent = value;
+      stepKmSliderEl.value = value;
+      stepKmSliderEl.style.setProperty("--pct", `${stepKmFraction(value) * 100}%`);
+      stepKmSliderEl.setAttribute("aria-valuetext", formatStepKmLabel(value));
+      [...stepKmTicksEl.children].forEach((tick, i) => tick.classList.toggle("is-active", stepKmValues[i] === value));
+    }
+
+    // Libellés trop proches : le suivant passe au-dessus du curseur
+    function layoutStepKmTicks() {
+      const width = stepKmTicksEl.clientWidth;
+      let lastEnd = -Infinity;
+      let crowded = false;
+      [...stepKmTicksEl.children].forEach((tick, i) => {
+        tick.classList.remove("above");
+        const x = stepKmFraction(stepKmValues[i]) * width;
+        const half = tick.offsetWidth / 2;
+        if (x - half >= lastEnd + 6) {
+          lastEnd = x + half;
+        } else {
+          tick.classList.add("above");
+          crowded = true;
+        }
+      });
+      stepKmSliderWrapEl.classList.toggle("has-above", crowded);
+    }
+
     function applyStepKmField() {
       const mode = getStepKmMode();
       const defaultStep = appConfig.stepKmDefault[mode];
       const options = appConfig.stepKmOptions[mode];
-      const useList = Array.isArray(options) && options.length > 0;
+      const useSlider = Array.isArray(options) && options.length > 0;
 
-      if (useList) {
-        const list = options.includes(defaultStep) ? [...options] : [...options, defaultStep];
-        stepKmSelectEl.innerHTML = "";
-        list.forEach((val) => {
-          const opt = document.createElement("option");
-          opt.value = String(val);
-          opt.textContent = String(val);
-          stepKmSelectEl.appendChild(opt);
-        });
-        stepKmSelectEl.value = String(defaultStep);
-      } else {
+      stepKmSliderWrapEl.hidden = !useSlider;
+      stepKmInputEl.hidden = useSlider;
+      document.getElementById("stepKmLabel").htmlFor = useSlider ? "stepKmSlider" : "stepKmText";
+
+      if (!useSlider) {
         stepKmInputEl.value = String(defaultStep);
+        return;
       }
 
-      stepKmSelectEl.hidden = !useList;
-      stepKmInputEl.hidden = useList;
-      document.getElementById("stepKmLabel").htmlFor = useList ? "stepKm" : "stepKmText";
+      stepKmValues = [...new Set(options.includes(defaultStep) ? options : [...options, defaultStep])].sort((a, b) => a - b);
+      stepKmTicksEl.innerHTML = "";
+      stepKmValues.forEach((value) => {
+        const tick = document.createElement("button");
+        tick.type = "button";
+        tick.className = "slider-tick";
+        tick.textContent = formatStepKmLabel(value);
+        tick.style.left = `${stepKmFraction(value) * 100}%`;
+        tick.addEventListener("click", () => selectStepKm(value));
+        stepKmTicksEl.appendChild(tick);
+      });
+      stepKmSliderEl.min = stepKmValues[0];
+      stepKmSliderEl.max = stepKmValues[stepKmValues.length - 1];
+      selectStepKm(defaultStep);
+      layoutStepKmTicks();
     }
 
+    // Le curseur « accroche » les valeurs autorisées (souris, toucher et clavier)
+    stepKmSliderEl.addEventListener("input", () => {
+      const raw = Number(stepKmSliderEl.value);
+      selectStepKm(stepKmValues.reduce((best, v) => (Math.abs(v - raw) < Math.abs(best - raw) ? v : best)));
+    });
+    stepKmSliderEl.addEventListener("keydown", (e) => {
+      const i = stepKmValues.indexOf(stepKmCurrent);
+      const delta = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 }[e.key];
+      if (delta) selectStepKm(stepKmValues[Math.max(0, Math.min(stepKmValues.length - 1, i + delta))]);
+      else if (e.key === "Home") selectStepKm(stepKmValues[0]);
+      else if (e.key === "End") selectStepKm(stepKmValues[stepKmValues.length - 1]);
+      else return;
+      e.preventDefault();
+    });
+    new ResizeObserver(layoutStepKmTicks).observe(stepKmTicksEl);
+
     function getStepKm() {
-      const field = stepKmSelectEl.hidden ? stepKmInputEl : stepKmSelectEl;
-      const value = parseFloat(String(field.value).replace(",", "."));
+      const value = stepKmInputEl.hidden ? stepKmCurrent : parseFloat(String(stepKmInputEl.value).replace(",", "."));
       return Number.isFinite(value) && value > 0 ? value : appConfig.stepKmDefault[getStepKmMode()];
     }
 
@@ -1263,7 +1484,16 @@
         : parseSpeedFromPace(appConfig.defaultPaceMinKm) || appConfig.defaultSpeedKmh;
     }
 
+    modeToggleBtns.forEach((btn) =>
+      btn.addEventListener("click", () => {
+        if (metricModeEl.value === btn.dataset.mode) return;
+        metricModeEl.value = btn.dataset.mode;
+        metricModeEl.dispatchEvent(new Event("change"));
+      })
+    );
+
     metricModeEl.addEventListener("change", () => {
+      modeToggleBtns.forEach((btn) => btn.setAttribute("aria-pressed", String(btn.dataset.mode === metricModeEl.value)));
       applyMetricDefaults();
       applyStepKmField();
     });
@@ -1821,8 +2051,7 @@
             `<strong>${cp.distKm.toFixed(1)} km — ${cp.sector}</strong><br/>` +
               `Heure : ${formatTimeHM(cp.eta)}<br/>` +
               `Météo : ${cp.weatherText}<br/>` +
-              `Température : ${formatTemp(cp.temp)}<br/>` +
-              `Ressenti : ${formatTemp(cp.feelsLike)}<br/>` +
+              `T° : ${formatTemp(cp.temp)} / ${formatTemp(cp.feelsLike)}<br/>` +
               `Vent relatif : ${formatRelativeWind(cp)}<br/>` +
               `Pluie : ${formatRain(cp)}`
           )
@@ -2251,9 +2480,8 @@
       const configs = buildChartConfigs(pts, areChartTooltipsEnabled());
       // À l'écran, la légende du graphe de température est en HTML (avec l'info-bulle du point de rosée)
       configs.tempFeelsChart.options.plugins.legend.display = false;
-      // Légende visible uniquement une fois les prévisions chargées
-      document.getElementById("tempLegend").hidden = smooth5KmRows.length === 0;
-      if (smooth5KmRows.length === 0) setDewInfoOpen(false);
+      // Légende visible dès que les graphes sont affichés
+      document.getElementById("tempLegend").hidden = false;
       slopeChart = replaceChart(slopeChart, "slopeChart", configs.slopeChart);
       elevationChart = replaceChart(elevationChart, "elevationChart", configs.elevationChart);
       tempFeelsChart = replaceChart(tempFeelsChart, "tempFeelsChart", configs.tempFeelsChart);
@@ -2931,8 +3159,7 @@
     initDefaultDateTime();
     applyConfigToUi();
     loadExternalProperties();
-  </script>
-  <script>
+
     if ('serviceWorker' in navigator) {
 	  navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' });
     }
