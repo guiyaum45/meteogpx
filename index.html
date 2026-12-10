@@ -1103,7 +1103,7 @@
 
     // Même orientation que le caractère affiché dans le tableau
     function getWindArrowAngle(arrow) {
-      return WIND_SECTORS.findIndex((s) => s.arrow === arrow) * 45;
+      return (WIND_SECTORS.findIndex((s) => s.arrow === arrow) * 45 + 180) % 360;
     }
 
     function shouldUseCarto() {
@@ -1927,14 +1927,14 @@
     }
 
     const WIND_SECTORS = [
-      { label: "N", arrow: "↑" },
-      { label: "NE", arrow: "↗" },
-      { label: "E", arrow: "→" },
-      { label: "SE", arrow: "↘" },
-      { label: "S", arrow: "↓" },
-      { label: "SO", arrow: "↙" },
-      { label: "O", arrow: "←" },
-      { label: "NO", arrow: "↖" }
+	  { label: "N", arrow: "↓" },
+	  { label: "NE", arrow: "↙" },
+	  { label: "E", arrow: "←" },
+	  { label: "SE", arrow: "↖" },
+	  { label: "S", arrow: "↑" },
+	  { label: "SO", arrow: "↗" },
+	  { label: "O", arrow: "→" },
+	  { label: "NO", arrow: "↘" }
     ];
 
     function windDegToSectorAndArrow(deg) {
