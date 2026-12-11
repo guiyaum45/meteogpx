@@ -1,6 +1,36 @@
 const PREFIX = "meteo-gpx-";
-const CACHE = PREFIX + "v1.09";
-const ASSETS = ["./", "./index.html", "./manifest.json", "./config.properties"];
+const CACHE = PREFIX + "v1.10";
+const ASSETS = [
+  "./",
+  "./index.html",
+  "./manifest.json",
+  "./assets/content/copyright.md",
+  "./assets/css/base.css",
+  "./assets/css/forms.css",
+  "./assets/css/flatpickr.css",
+  "./assets/css/settings.css",
+  "./assets/css/results.css",
+  "./assets/css/map.css",
+  "./assets/css/table.css",
+  "./assets/data/config.properties",
+  "./assets/js/constants.js",
+  "./assets/js/state.js",
+  "./assets/js/utils.js",
+  "./assets/js/geo.js",
+  "./assets/js/arrows.js",
+  "./assets/js/config.js",
+  "./assets/js/theme.js",
+  "./assets/js/controls.js",
+  "./assets/js/settings.js",
+  "./assets/js/weather.js",
+  "./assets/js/map.js",
+  "./assets/js/charts.js",
+  "./assets/js/ui.js",
+  "./assets/js/export.js",
+  "./assets/js/app.js",
+  "./assets/js/events.js",
+  "./assets/js/main.js"
+];
 
 self.addEventListener('install', event => {
   self.skipWaiting(); // n'attend pas la fermeture de l'appli

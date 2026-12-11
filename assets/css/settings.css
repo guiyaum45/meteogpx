@@ -1,0 +1,55 @@
+/* Écran des réglages */
+
+body.settings-open {
+  overflow: hidden;
+}
+
+.settings-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  overflow-y: auto;
+  background: var(--bg);
+  padding: 16px;
+}
+
+.settings-card {
+  max-width: 520px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.settings-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.settings-header h2 {
+  margin: 0;
+  font-size: 1.15rem;
+  color: var(--text);
+}
+
+.settings-fields {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.settings-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.status.settings-note {
+  text-align: center;
+}
+
+.status.settings-copyright {
+  text-align: center;
+  font-size: 0.65rem;
+}

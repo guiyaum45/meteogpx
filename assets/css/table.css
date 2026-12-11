@@ -1,0 +1,72 @@
+/* Tableau des points de passage (vignettes sur mobile) */
+
+.table-wrap {
+  overflow-x: auto;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.88rem;
+}
+
+th,
+td {
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  white-space: nowrap;
+}
+
+th {
+  background: var(--surface-alt);
+  font-weight: 700;
+  color: var(--muted);
+}
+
+/* Android : un point de passage = une vignette */
+@media (max-width: 640px) {
+  .table-wrap { overflow: visible; }
+  table, tbody, tr { display: block; }
+  thead { display: none; }
+  tbody { display: grid; gap: 10px; }
+  tbody tr {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-areas:
+      "dist heure"
+      "sect sect"
+      "meteo meteo"
+      "temp ress"
+      "vent rafale"
+      "pluie alt";
+    gap: 8px 12px;
+    padding: 12px 14px;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    background: var(--surface-alt);
+  }
+  tbody td { display: block; padding: 0; border: none; min-width: 0; }
+  tbody td::before {
+    content: attr(data-label);
+    display: block;
+    font-size: 0.68rem;
+    letter-spacing: 0.05em;
+    text-transform: uppercase;
+    color: var(--muted);
+  }
+  tbody td:nth-child(1) { grid-area: dist; font-size: 1.15rem; font-weight: 700; }
+  tbody td:nth-child(2) { grid-area: sect; color: var(--muted); }
+  tbody td:nth-child(3) { grid-area: heure; text-align: right; font-size: 1.15rem; font-weight: 700; }
+  tbody td:nth-child(4) { grid-area: alt; }
+  tbody td:nth-child(5) { grid-area: meteo; font-weight: 600; padding: 6px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+  tbody td:nth-child(6) { grid-area: temp; }
+  tbody td:nth-child(7) { grid-area: ress; }
+  tbody td:nth-child(8) { grid-area: vent; }
+  tbody td:nth-child(9) { grid-area: rafale; }
+  tbody td:nth-child(10) { grid-area: pluie; }
+  tbody td:nth-child(1)::before,
+  tbody td:nth-child(2)::before,
+  tbody td:nth-child(3)::before,
+  tbody td:nth-child(5)::before { display: none; }
+}

@@ -1,0 +1,25 @@
+/* Carte Leaflet et flèches de vent */
+
+#map {
+  width: 100%;
+  height: 450px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  z-index: 1;
+}
+
+body[data-theme="dark"]:not(.carto-tiles) .leaflet-tile-pane {
+  filter: brightness(0.78) contrast(1.08) saturate(0.88);
+}
+
+.leaflet-div-icon {
+  background: transparent;
+  border: none;
+}
+
+.wind-arrow-badge {
+  display: block;
+  overflow: visible;
+  filter: drop-shadow(0 1px 2px rgba(15, 23, 42, 0.75));
+  pointer-events: none;
+}
