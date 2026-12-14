@@ -13,6 +13,7 @@ Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) 
 
 ### Fixed
 - Composants du paramétrage et des réglages mise à jour.
+- "Double touch" sur la carte pour se déplacer et zoomer.
 
 ## [1.09] - 2026-12-09
 
