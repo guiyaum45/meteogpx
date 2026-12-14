@@ -1,6 +1,28 @@
 /* Carte Leaflet : fonds de carte, trace, flèches de vent, points de départ et d'arrivée */
 
-const map = L.map("map", { preferCanvas: true }).setView([46.6, 2.4], 6);
+// Écran tactile : un doigt fait défiler la page, deux doigts déplacent et zooment la carte
+const isTouchScreen = window.matchMedia("(pointer: coarse)").matches;
+
+const map = L.map("map", { preferCanvas: true, dragging: !isTouchScreen }).setView([46.6, 2.4], 6);
+
+if (isTouchScreen) {
+  const hint = document.createElement("div");
+  hint.className = "map-hint";
+  hint.textContent = "Utilisez deux doigts pour déplacer la carte";
+  map.getContainer().appendChild(hint);
+
+  let hintTimer = null;
+  map.getContainer().addEventListener(
+    "touchmove",
+    (e) => {
+      hint.classList.toggle("visible", e.touches.length === 1);
+      clearTimeout(hintTimer);
+      hintTimer = setTimeout(() => hint.classList.remove("visible"), 1200);
+    },
+    { passive: true }
+  );
+  map.getContainer().addEventListener("touchend", () => hint.classList.remove("visible"), { passive: true });
+}
 
 const OSM_TILE_SPEC = {
   url: "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
