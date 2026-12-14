@@ -241,7 +241,8 @@ function renderMap(pts, checkpoints, windAlongRoute) {
   intermediateCheckpoints(checkpoints, totalDist).forEach((cp) => {
     L.circleMarker([cp.lat, cp.lon], {
       radius: 6,
-      stroke: false,
+      color: OUTLINE_BLACK,
+      weight: 2,
       fillColor: appConfig.checkpointColor,
       fillOpacity: 1
     })
