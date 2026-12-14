@@ -1,6 +1,13 @@
 /* Thème clair / sombre / automatique */
 
 const themeSelectEl = document.getElementById("themeSelect");
+const themeToggleBtns = document.querySelectorAll("#themeToggle .toggle-btn");
+
+// Valeur du champ caché + état des trois boutons de la bascule
+function setThemeField(mode) {
+  themeSelectEl.value = mode;
+  themeToggleBtns.forEach((btn) => btn.setAttribute("aria-pressed", String(btn.dataset.themeMode === mode)));
+}
 
 function getResolvedTheme(mode) {
   if (mode === "dark" || mode === "light") return mode;
@@ -26,7 +33,7 @@ function getThemePalette() {
 
 function applyTheme(mode) {
   appConfig.uiTheme = THEME_MODES.includes(mode) ? mode : "auto";
-  themeSelectEl.value = appConfig.uiTheme;
+  setThemeField(appConfig.uiTheme);
   const resolved = getResolvedTheme(appConfig.uiTheme);
   document.body.dataset.theme = resolved;
   updateBaseLayer();

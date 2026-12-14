@@ -6,7 +6,7 @@ const metricValueEl = document.getElementById("metricValue");
 const stepKmSliderWrapEl = document.getElementById("stepKmSliderWrap");
 const stepKmSliderEl = document.getElementById("stepKmSlider");
 const stepKmTicksEl = document.getElementById("stepKmTicks");
-const modeToggleBtns = document.querySelectorAll(".toggle-btn");
+const modeToggleBtns = document.querySelectorAll("#metricToggle .toggle-btn");
 const stepKmInputEl = document.getElementById("stepKmText");
 
 const startDateEl = document.getElementById("startDate");

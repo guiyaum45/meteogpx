@@ -1,10 +1,11 @@
 const PREFIX = "meteo-gpx-";
-const CACHE = PREFIX + "v1.10";
+const CACHE = PREFIX + "v1.12";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
   "./assets/content/copyright.md",
+  "./assets/data/config.properties",
   "./assets/css/base.css",
   "./assets/css/forms.css",
   "./assets/css/flatpickr.css",
@@ -12,7 +13,6 @@ const ASSETS = [
   "./assets/css/results.css",
   "./assets/css/map.css",
   "./assets/css/table.css",
-  "./assets/data/config.properties",
   "./assets/js/constants.js",
   "./assets/js/state.js",
   "./assets/js/utils.js",

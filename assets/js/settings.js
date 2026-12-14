@@ -14,9 +14,6 @@ const settingsPaceEl = document.getElementById("settingsPace");
 const settingsErrorEl = document.getElementById("settingsError");
 const settingsNoteEl = document.getElementById("settingsNote");
 
-// Valeurs du code et de config.properties, avant les réglages de l'utilisateur
-let configDefaults = null;
-
 let settingsReturnFocusEl = null;
 
 function isStorageAvailable() {
@@ -62,7 +59,7 @@ function applyStoredSettings() {
 function fillSettingsFields() {
   settingsSpeedEl.value = String(appConfig.defaultSpeedKmh);
   settingsPaceEl.value = appConfig.defaultPaceMinKm;
-  themeSelectEl.value = appConfig.uiTheme;
+  setThemeField(appConfig.uiTheme);
   settingsErrorEl.hidden = true;
 }
 
@@ -109,16 +106,4 @@ function saveSettings() {
   closeSettings();
 
   if (!saved) setStatus(SETTINGS_NOTE_NO_STORAGE, true);
-}
-
-function resetSettings() {
-  try {
-    localStorage.removeItem(SETTINGS_STORAGE_KEY);
-  } catch {
-    // Stockage indisponible : rien à effacer
-  }
-  Object.assign(appConfig, configDefaults);
-  applyMetricDefaults();
-  applyTheme(appConfig.uiTheme);
-  fillSettingsFields();
 }

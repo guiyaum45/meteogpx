@@ -38,7 +38,9 @@ document.getElementById("settingsCloseBtn").addEventListener("click", closeSetti
 
 document.getElementById("settingsSaveBtn").addEventListener("click", saveSettings);
 
-document.getElementById("settingsResetBtn").addEventListener("click", resetSettings);
+themeToggleBtns.forEach((btn) =>
+  btn.addEventListener("click", () => setThemeField(btn.dataset.themeMode))
+);
 
 [
   ["settingsSpeedMinus", settingsSpeedEl, stepSpeedText, -1],

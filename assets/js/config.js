@@ -94,11 +94,6 @@ async function loadExternalProperties() {
   } catch {
     // Repli sur les valeurs par défaut en l'absence du fichier ou hors contexte HTTP
   } finally {
-    configDefaults = {
-      defaultSpeedKmh: appConfig.defaultSpeedKmh,
-      defaultPaceMinKm: appConfig.defaultPaceMinKm,
-      uiTheme: appConfig.uiTheme
-    };
     applyStoredSettings();
     applyConfigToUi();
   }

@@ -22,9 +22,9 @@ span.flatpickr-weekday { color: var(--muted); font-weight: 600; }
 .flatpickr-day.prevMonthDay,
 .flatpickr-day.nextMonthDay { color: var(--muted); opacity: 0.6; }
 .flatpickr-day:hover { background: var(--btn-bg); border-color: var(--btn-bg); }
-.flatpickr-day.today { border-color: #a78bfa; }
+.flatpickr-day.today { border-color: var(--accent); }
 .flatpickr-day.selected,
-.flatpickr-day.selected:hover { background: #6d28d9; border-color: #6d28d9; color: #fff; }
+.flatpickr-day.selected:hover { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); }
 .flatpickr-time { border-top: 1px solid var(--border) !important; }
 .flatpickr-time input,
 .flatpickr-time .flatpickr-time-separator { color: var(--text); background: transparent; }

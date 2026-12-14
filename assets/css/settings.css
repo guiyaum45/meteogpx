@@ -41,8 +41,34 @@ body.settings-open {
 
 .settings-actions {
   display: flex;
-  flex-wrap: wrap;
+  justify-content: flex-end;
+  align-items: center;
+}
+
+.field-label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.save-btn {
+  min-height: 46px;
+  padding: 0 22px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 8px;
+  font-size: 0.95rem;
+  color: var(--accent);
+  background: transparent;
+  border: 1.5px solid var(--accent);
+  border-radius: 12px;
+}
+
+.save-btn svg {
+  width: 22px;
+  height: 22px;
+  fill: currentColor;
 }
 
 .status.settings-note {
