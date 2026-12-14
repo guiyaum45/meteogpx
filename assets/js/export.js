@@ -137,9 +137,6 @@ async function drawMapCapture(m, mapEl, maxBoxW, maxBoxH) {
     ctx.arc(pt.x, pt.y, 6, 0, Math.PI * 2);
     ctx.fillStyle = color;
     ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = OUTLINE_BLACK;
-    ctx.stroke();
   };
 
   intermediateCheckpoints(checkpointRows, totalDist).forEach((cp) => {
