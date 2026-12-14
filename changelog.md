@@ -9,6 +9,11 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et ce projet adhère au [Semantic Versioning](https://semver.org/).
 
+## [1.10] - 2026-12-14
+
+### Fixed
+- Composants du paramétrage et des réglages mise à jour.
+
 ## [1.09] - 2026-12-09
 
 ### Changed

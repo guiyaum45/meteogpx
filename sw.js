@@ -1,5 +1,5 @@
 const PREFIX = "meteo-gpx-";
-const CACHE = PREFIX + "v1.12";
+const CACHE = PREFIX + "v1.10";
 const ASSETS = [
   "./",
   "./index.html",
