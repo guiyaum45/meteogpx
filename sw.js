@@ -13,6 +13,7 @@ const ASSETS = [
   "./assets/css/results.css",
   "./assets/css/table.css",
   "./assets/data/config.properties",
+  "./assets/images/favicon-256.png", 
   "./assets/js/app.js",
   "./assets/js/arrows.js",  
   "./assets/js/charts.js",
