@@ -65,3 +65,6 @@ const ROUTE_OPACITY_NIGHT = 0.4;
 const STORM_LEVELS = [[300, "Faible"], [1000, "Modéré"], [2500, "Fort"], [Infinity, "Extrême"]];
 
 const UV_LEVELS = [[3, "Faible"], [6, "Modéré"], [8, "Élevé"], [11, "Très élevé"], [Infinity, "Extrême"]];
+
+// Nombre de jours de prévision demandés à Open-Meteo (16 maximum), aujourd'hui compris
+const FORECAST_DAYS = 16;

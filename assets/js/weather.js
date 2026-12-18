@@ -46,7 +46,7 @@ async function fetchForecastForPoint(pt) {
     `https://api.open-meteo.com/v1/forecast?latitude=${pt.lat.toFixed(5)}&longitude=${pt.lon.toFixed(5)}` +
     `&hourly=temperature_2m,apparent_temperature,dew_point_2m,precipitation,precipitation_probability,cloud_cover,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code,uv_index,cape,visibility,is_day` +
     `&daily=sunrise,sunset` +
-    `&forecast_days=16&timezone=auto`;
+    `&forecast_days=${FORECAST_DAYS}&timezone=auto`;
   const res = await fetch(url);
   if (!res.ok) {
     throw new Error(`Erreur Open-Meteo (${res.status})`);

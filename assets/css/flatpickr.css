@@ -32,3 +32,14 @@ span.flatpickr-weekday { color: var(--muted); font-weight: 600; }
 .flatpickr-time input:focus { background: var(--btn-bg); }
 .numInputWrapper span.arrowUp:after { border-bottom-color: var(--muted); }
 .numInputWrapper span.arrowDown:after { border-top-color: var(--muted); }
+/* Jours hors de la période de prévision : visibles mais grisés et non cliquables */
+.flatpickr-day.flatpickr-disabled,
+.flatpickr-day.flatpickr-disabled:hover,
+.flatpickr-day.notAllowed,
+.flatpickr-day.notAllowed:hover {
+  color: var(--muted);
+  opacity: 0.35;
+  background: transparent;
+  border-color: transparent;
+  cursor: not-allowed;
+}

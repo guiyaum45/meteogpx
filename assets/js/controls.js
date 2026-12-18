@@ -10,6 +10,13 @@ const modeToggleBtns = document.querySelectorAll("#metricToggle .toggle-btn");
 const stepKmInputEl = document.getElementById("stepKmText");
 
 const startDateEl = document.getElementById("startDate");
+// Dernier jour couvert par les prévisions, jusqu'à 23:59
+function maxForecastDate() {
+  const d = new Date();
+  d.setDate(d.getDate() + FORECAST_DAYS - 1);
+  d.setHours(23, 59, 0, 0);
+  return d;
+}
 // Calendrier français avec jour de la semaine ; startDateEl garde la valeur « AAAA-MM-JJTHH:mm »
 const startDatePicker = flatpickr(startDateEl, {
   locale: { ...flatpickr.l10ns.fr, firstDayOfWeek: 1 },
@@ -22,6 +29,13 @@ const startDatePicker = flatpickr(startDateEl, {
   disableMobile: true,
   allowInput: false,   // texte de la date non modifiable au clavier
   clickOpens: false,   // ouverture uniquement via l'icône calendrier
+  minDate: "today",
+  maxDate: maxForecastDate(),
+  // Recalcule les bornes à chaque ouverture (l'appli peut rester ouverte plusieurs jours)
+  onOpen: (_dates, _str, fp) => {
+    fp.set("minDate", "today");
+    fp.set("maxDate", maxForecastDate());
+  },
 });
 
 function applyMetricDefaults() {
