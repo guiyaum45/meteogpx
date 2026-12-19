@@ -43,3 +43,37 @@ span.flatpickr-weekday { color: var(--muted); font-weight: 600; }
   border-color: transparent;
   cursor: not-allowed;
 }
+/* Heure : − à gauche et + à droite de chaque champ, comme le stepper vitesse / allure */
+.flatpickr-time {
+  height: auto;
+  max-height: none;
+  padding: 8px;
+  gap: 4px;
+  align-items: center;
+}
+.flatpickr-time .numInputWrapper {
+  flex: 1;
+  height: 40px;
+}
+.flatpickr-time .numInputWrapper span.arrowUp,
+.flatpickr-time .numInputWrapper span.arrowDown {
+  display: none;
+}
+.flatpickr-time .flatpickr-time-separator {
+  width: auto;
+  flex: none;
+}
+.time-step {
+  flex: none;
+  width: 36px;
+  height: 40px;
+  padding: 0;
+  font-size: 1.2rem;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--text);
+  background: var(--btn-bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  cursor: pointer;
+}

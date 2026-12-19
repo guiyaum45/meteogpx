@@ -117,6 +117,7 @@ async function recomputeAll() {
     renderTable(enrichedCps);
 
     setStatus(`Prévisions mises à jour (${enrichedCps.length} points de passage).`);
+    saveRecent(totalDist);
   } catch (err) {
     setStatus(err.message || "Erreur lors du calcul des prévisions.", true);
   }

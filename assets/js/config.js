@@ -11,6 +11,7 @@ const appConfig = {
   routeTraceColor: "#f97316",
   checkpointColor: "#8b5cf6",
   uiTheme: "auto",
+  recentMaxEntries: 20, // nombre maximal d'entrées de l'écran « Récents »
   directionArrowStepKm: 50, // un chevron environ tous les 50 km
   windArrowStepKm: 7, // une flèche de vent environ tous les 7 km
   // Clé CARTO (carte sombre) : ici ou via "carto.api.key" dans config.properties
@@ -67,6 +68,9 @@ async function loadExternalProperties() {
     ].forEach(([key, field]) => {
       appConfig[field] = parsePositiveNumber(props[key]) ?? appConfig[field];
     });
+	
+	const recentMax = Math.floor(parsePositiveNumber(props["recent.max.entries"]));
+    if (recentMax >= 1) appConfig.recentMaxEntries = recentMax;
 
     // Les valeurs sont déjà nettoyées (trim) par parsePropertiesText
     [

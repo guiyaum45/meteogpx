@@ -29,6 +29,7 @@ const startDatePicker = flatpickr(startDateEl, {
   disableMobile: true,
   allowInput: false,   // texte de la date non modifiable au clavier
   clickOpens: false,   // ouverture uniquement via l'icône calendrier
+  onReady: (_dates, _str, fp) => addTimeSteppers(fp),
   minDate: "today",
   maxDate: maxForecastDate(),
   // Recalcule les bornes à chaque ouverture (l'appli peut rester ouverte plusieurs jours)
@@ -37,6 +38,34 @@ const startDatePicker = flatpickr(startDateEl, {
     fp.set("maxDate", maxForecastDate());
   },
 });
+
+// Heures et minutes : boutons − (à gauche) et + (à droite) à la place des petites flèches
+function addTimeSteppers(fp) {
+  fp.timeContainer.querySelectorAll(".numInputWrapper").forEach((wrap) => {
+    const make = (label, sign) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "time-step";
+      btn.textContent = label;
+      btn.setAttribute("aria-label", sign > 0 ? "Augmenter" : "Diminuer");
+      btn.addEventListener("click", () => {
+        const current = fp.selectedDates[0];
+        if (wrap.contains(fp.minuteElement) && current) {
+          // Minutes : premier pas jusqu'au multiple de 5 suivant / précédent (19:08 → 19:10 ou 19:05)
+          const d = new Date(current);
+          const m = d.getMinutes();
+          d.setMinutes(sign > 0 ? (Math.floor(m / 5) + 1) * 5 : (Math.ceil(m / 5) - 1) * 5, 0, 0);
+          fp.setDate(d, true);
+        } else {
+          wrap.querySelector(sign > 0 ? ".arrowUp" : ".arrowDown").click();
+        }
+      });
+      return btn;
+    };
+    wrap.before(make("−", -1));
+    wrap.after(make("+", 1));
+  });
+}
 
 function applyMetricDefaults() {
   const isPace = metricModeEl.value === "pace";

@@ -1,6 +1,7 @@
 /* État partagé : données de l'itinéraire, graphiques instanciés, caches */
 
 let gpxFileName = "";
+let gpxText = "";
 let routePoints = [];
 let checkpointRows = [];
 let smooth5KmRows = [];

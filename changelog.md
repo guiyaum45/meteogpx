@@ -9,6 +9,16 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et ce projet adhère au [Semantic Versioning](https://semver.org/).
 
+## [1.11] - 2026-12-19
+
+### Added
+- Ajout de "Récents" pour le choix du fichier permettant de recharger une sélection récente avec les critères.
+- Purge automatique de ces entrées si la date est dépassée.
+
+### Fixed
+- Le calendrier affiche une plage de date entre aujourd'hui et 16 jours après qui est la prévision maximale de Open-Météo.
+- Les heures et minutes ont le look d'un 'numeric stepper' pour pouvoir facilement ajuster sans saisie.
+
 ## [1.10] - 2026-12-14
 
 ### Fixed

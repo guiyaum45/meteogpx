@@ -40,6 +40,50 @@ input[type="file"] {
   font-size: 0.82rem;
 }
 
+/* Choix du fichier GPX : PC = boutons et nom du fichier sur une ligne ; mobile = boutons, puis nom en texte simple */
+.file-picker {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr);
+  gap: 8px;
+}
+
+.file-picker input {
+  min-width: 0;
+  cursor: default;
+  text-overflow: ellipsis;
+}
+
+@media (max-width: 640px) {
+  .file-picker {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .file-picker input {
+    grid-column: 1 / -1;
+    height: auto;
+    padding: 0;
+    border: none;
+    background: transparent;
+    font-size: 0.85rem;
+    color: var(--muted);
+  }
+}
+
+.file-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.file-btn svg {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  fill: currentColor;
+}
+
 .stepper {
   display: flex;
 }

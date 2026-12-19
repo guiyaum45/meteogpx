@@ -26,11 +26,22 @@
   <link rel="stylesheet" href="./assets/css/forms.css" />
   <link rel="stylesheet" href="./assets/css/flatpickr.css" />
   <link rel="stylesheet" href="./assets/css/settings.css" />
+  <link rel="stylesheet" href="./assets/css/recent.css" />
   <link rel="stylesheet" href="./assets/css/results.css" />
   <link rel="stylesheet" href="./assets/css/map.css" />
   <link rel="stylesheet" href="./assets/css/table.css" />
 </head>
 <body>
+  <div class="settings-screen" id="recentScreen" role="dialog" aria-modal="true" aria-labelledby="recentTitle" hidden>
+    <div class="settings-card">
+      <div class="settings-header">
+        <h2 id="recentTitle">Récents</h2>
+        <button type="button" class="icon-btn" id="recentCloseBtn" aria-label="Fermer">✕</button>
+      </div>
+      <ul class="recent-list" id="recentList"></ul>
+    </div>
+  </div>
+
   <div class="settings-screen" id="settingsScreen" role="dialog" aria-modal="true" aria-labelledby="settingsTitle" hidden>
     <div class="settings-card">
       <div class="settings-header">
@@ -84,8 +95,13 @@
     <section class="panel" id="paramsPanel">
       <div class="controls-grid">
         <div class="field">
-          <label for="gpxFile">Fichier GPX</label>
-          <input type="file" id="gpxFile" accept=".gpx,application/gpx+xml,text/xml" />
+          <label for="gpxFileName">Fichier GPX</label>
+		  <div class="file-picker">
+		    <button type="button" class="file-btn" id="gpxPickBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6h-8l-2-2H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 12H4V8h16v10z"/></svg>Fichiers</button>
+		    <button type="button" class="file-btn" id="gpxRecentBtn"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6c0-3.87 3.13-7 7-7s7 3.13 7 7-3.13 7-7 7c-1.93 0-3.68-.79-4.94-2.06l-1.42 1.42A8.954 8.954 0 0 0 13 21a9 9 0 0 0 0-18zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8H12z"/></svg>Récents</button>
+		    <input type="text" id="gpxFileName" readonly placeholder="Aucun fichier choisi" />
+		  </div>
+		  <input type="file" id="gpxFile" accept=".gpx,application/gpx+xml,text/xml" hidden />
         </div>
 
         <div class="field">
@@ -283,6 +299,7 @@
   <script src="./assets/js/export.js"></script>
   <script src="./assets/js/app.js"></script>
   <script src="./assets/js/events.js"></script>
+  <script src="./assets/js/recent.js"></script>
   <script src="./assets/js/main.js"></script>
 </body>
 </html>

@@ -85,12 +85,17 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") setDewInfoOpen(false);
 });
 
+// « Fichiers » ouvre le sélecteur de fichiers du système (l'<input type="file"> est masqué)
+document.getElementById("gpxPickBtn").addEventListener("click", () => gpxFileEl.click());
+
 gpxFileEl.addEventListener("change", async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
   gpxFileName = file.name || "";
+  document.getElementById("gpxFileName").value = gpxFileName;
   try {
     const text = await file.text();
+	gpxText = text;
     const { pts, dPlus } = parseGpxText(text);
     pts._dPlus = dPlus;
     routePoints = pts;
