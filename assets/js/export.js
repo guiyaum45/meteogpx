@@ -195,6 +195,206 @@ function airCellSvg(air, x, ry, palette) {
     <text x="${x + 37}" y="${ry + 4}" ${f} font-size="12.5" fill="${palette.text}">${escapeXml(level)}</text>`;
 }
 
+// Rasterise le SVG (à l'échelle donnée) et déclenche le téléchargement du PNG
+function downloadSvgAsPng(svgDoc, width, height, scale, background) {
+  const svgBlob = new Blob([svgDoc], { type: "image/svg+xml;charset=utf-8" });
+  const svgUrl = URL.createObjectURL(svgBlob);
+  const img = new Image();
+  img.onload = () => {
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(width * scale);
+    canvas.height = Math.round(height * scale);
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = background;
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+    URL.revokeObjectURL(svgUrl);
+
+    canvas.toBlob((pngBlob) => {
+      if (!pngBlob) return;
+      const pngUrl = URL.createObjectURL(pngBlob);
+      const filename = getExportPngFilename();
+      const a = document.createElement("a");
+      a.href = pngUrl;
+      a.download = filename;
+      a.click();
+      URL.revokeObjectURL(pngUrl);
+      setStatus(`Image exportée : ${filename}`);
+    }, "image/png");
+  };
+  img.src = svgUrl;
+}
+
+// Éléments de la synthèse exportée : [icône, libellé, id de la valeur, id de la pastille]
+function buildSummaryItems() {
+  const items = [
+    ["dist", "DISTANCE", "sumDistance"],
+    ["up", "DÉNIVELÉ +", "sumElevation"],
+    ["time", "DURÉE ESTIMÉE", "sumDuration"],
+    metricModeEl.value === "pace" ? ["speed", "ALLURE (min/km)"] : ["speed", "VITESSE MOYENNE (km/h)"],
+    ["wind", "VENT MAXIMAL", "sumMaxWind"],
+    ["uv", "INDICE UV", "sumUv", "sumUvDot"],
+    ["storm", "RISQUE D'ORAGE", "sumStorm", "sumStormDot"],
+    ["vis", "VISIBILITÉ", "sumVisibility", "sumVisibilityDot"]
+  ];
+  if (!document.getElementById("sumPollenCard").hidden) {
+    items.push(["pollen", "POLLENS", "sumPollen", "sumPollenDot"]);
+  }
+  return items;
+}
+
+// Export pour téléphone : image de 420 px de large (la largeur d'un écran Android), texte de taille
+// comparable à celui de l'écran, rasterisée à une échelle plus fine pour rester nette
+async function exportResultsAsImageMobile() {
+  const palette = getThemePalette();
+  const accent = getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#6d28d9";
+  const f = 'font-family="system-ui, sans-serif"';
+  const W = 420;
+  const P = 16; // marge extérieure
+  const PW = W - 2 * P; // largeur d'un panneau
+  const IN = PW - 28; // largeur utile dans un panneau
+  const X = P + 14; // abscisse du contenu d'un panneau
+  const mapH = 270;
+  const chartH = 220;
+
+  let y = P;
+  let svg = "";
+  const panel = (h) => `<rect x="${P}" y="${y}" width="${PW}" height="${h}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>`;
+  const title = (t) => `<text x="${X}" y="${y + 26}" ${f} font-size="17" font-weight="700" fill="${palette.text}">${escapeXml(t)}</text>`;
+  const trunc = (t, n) => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
+
+  // --- Synthèse : 2 colonnes
+  const items = buildSummaryItems().map((it) => (it[1].startsWith("VITESSE") ? [it[0], "VITESSE (km/h)", ...it.slice(2)] : it));
+  const sumRowH = 60;
+  const sumH = Math.ceil(items.length / 2) * sumRowH + 16;
+  svg += panel(sumH);
+  items.forEach(([icon, label, id, dotId], i) => {
+    const col = i % 2;
+    const row = Math.floor(i / 2);
+    const x = X + col * (IN / 2);
+    const cy = y + 8 + row * sumRowH + sumRowH / 2;
+    if (row > 0 && col === 0) svg += `<line x1="${X}" y1="${cy - sumRowH / 2}" x2="${X + IN}" y2="${cy - sumRowH / 2}" stroke="${palette.border}"/>`;
+    const raw = id ? document.getElementById(id).textContent : metricValueEl.value.trim() || "—";
+    const dot = dotId ? document.getElementById(dotId) : null;
+    const dotColor = dot && !dot.hidden ? dot.style.background : null;
+    const tx = x + 48;
+    svg += `
+      <rect x="${x}" y="${cy - 18}" width="36" height="36" rx="10" fill="${accent}" fill-opacity="0.16"/>
+      <path d="${SUMMARY_ICON_PATHS[icon]}" transform="translate(${x + 8} ${cy - 10}) scale(0.8333)" fill="${accent}"/>
+      <text x="${tx}" y="${cy - 4}" ${f} font-size="10.5" font-weight="600" letter-spacing="0.4" fill="${palette.muted}">${escapeXml(label)}</text>
+      ${dotColor ? `<circle cx="${tx + 5}" cy="${cy + 11}" r="5" fill="${dotColor}"/>` : ""}
+      <text x="${tx + (dotColor ? 15 : 0)}" y="${cy + 16}" ${f} font-size="15" font-weight="700" fill="${palette.text}">${escapeXml(raw)}</text>`;
+  });
+  y += sumH + 14;
+
+  // --- Carte
+  const mapCapture = await captureOptimalMapDataUrl(IN, mapH - 44);
+  const mapImgY = y + 34 + Math.round((mapH - 44 - mapCapture.drawH) / 2);
+  svg += `${panel(mapH)}${title("Carte")}<image href="${mapCapture.dataUrl}" x="${X + Math.round((IN - mapCapture.drawW) / 2)}" y="${mapImgY}" width="${mapCapture.drawW}" height="${mapCapture.drawH}"/>`;
+  y += mapH + 14;
+
+  // --- Graphiques
+  const exportCharts = renderExportChartImages(IN, chartH);
+  [
+    ["Température", "tempFeelsChart"],
+    ["Vent", "windGustChart"],
+    ["Vent relatif", "relWindChart"],
+    ["Précipitations et nuages", "precipCloudChart"],
+    ["Pente", "slopeChart"],
+    ["Profil altimétrique", "elevationChart"]
+  ].forEach(([t, id]) => {
+    if (!exportCharts[id]) return;
+    svg += `${panel(chartH + 46)}${title(t)}<image href="${exportCharts[id]}" x="${X}" y="${y + 36}" width="${IN}" height="${chartH}"/>`;
+    y += chartH + 46 + 14;
+  });
+
+  // --- Qualité de l'air
+  if (lastAirPanel) {
+    const A = lastAirPanel;
+    const airH = 306;
+    svg += `${panel(airH)}${title("Qualité de l'air")}`;
+    const box = (bx, by, w, label) => {
+      svg += `<rect x="${bx}" y="${by}" width="${w}" height="74" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
+        <text x="${bx + 12}" y="${by + 20}" ${f} font-size="10.5" font-weight="600" letter-spacing="0.4" fill="${palette.muted}">${label}</text>`;
+    };
+    const pill = (bx, by, v, bg, fg) => {
+      svg += `<rect x="${bx + 12}" y="${by + 32}" width="54" height="34" rx="10" fill="${bg}"/>
+        <text x="${bx + 39}" y="${by + 56}" text-anchor="middle" ${f} font-size="22" font-weight="800" fill="${fg}">${v}</text>`;
+    };
+    const by1 = y + 40;
+    box(X, by1, IN, "AQI MAXIMAL");
+    pill(X, by1, A.max.value, A.max.bg, A.max.fg);
+    svg += `<text x="${X + 78}" y="${by1 + 49}" ${f} font-size="18" font-weight="700" fill="${palette.text}">${escapeXml(A.max.level)}</text>
+      <text x="${X + 78}" y="${by1 + 66}" ${f} font-size="12.5" fill="${palette.muted}">à ${A.max.time} · km ${A.max.km}</text>`;
+    const by2 = by1 + 84;
+    const hw = (IN - 10) / 2;
+    box(X, by2, hw, "AQI MOYEN");
+    pill(X, by2, A.mean.value, A.mean.bg, A.mean.fg);
+    svg += `<text x="${X + 76}" y="${by2 + 55}" ${f} font-size="15" font-weight="700" fill="${palette.text}">${escapeXml(A.mean.level === "Extrêmement mauvais" ? "Extrême" : A.mean.level)}</text>`;
+    box(X + hw + 10, by2, hw, "POLLUANT PRINCIPAL");
+    svg += `<text x="${X + hw + 22}" y="${by2 + 52}" ${f} font-size="20" font-weight="700" fill="${palette.text}">${escapeXml(A.main?.symbol ?? "—")}</text>
+      <text x="${X + hw + 22}" y="${by2 + 68}" ${f} font-size="11.5" fill="${palette.muted}">${escapeXml(A.main?.name ?? "")}</text>`;
+    const barY = by2 + 74 + 48;
+    const cw = IN / A.cells.length;
+    svg += `<text x="${X}" y="${barY - 24}" ${f} font-size="11.5" fill="${palette.muted}">Évolution de l'AQI pendant la sortie</text>
+      <clipPath id="airClipM"><rect x="${X}" y="${barY}" width="${IN}" height="16" rx="8"/></clipPath>
+      <g clip-path="url(#airClipM)">${A.cells.map((c, i) => `<rect x="${X + i * cw}" y="${barY}" width="${cw - 1}" height="16" fill="${c || palette.border}"/>`).join("")}</g>
+      <text x="${X + (A.maxIdx + 0.5) * cw}" y="${barY - 6}" text-anchor="middle" ${f} font-size="11" font-weight="700" fill="${palette.text}">${A.max.value}</text>
+      <text x="${X}" y="${barY + 32}" ${f} font-size="11.5" fill="${palette.muted}">${A.first}</text>
+      <text x="${X + IN}" y="${barY + 32}" text-anchor="end" ${f} font-size="11.5" fill="${palette.muted}">${A.last}</text>`;
+    y += airH + 14;
+  }
+
+  // --- Points de passage : une carte par point
+  const withAir = checkpointRows.some((r) => r.air);
+  const cardH = withAir ? 246 : 192;
+  const cardGap = 10;
+  const rows = checkpointRows;
+  const tableH = 44 + Math.max(1, rows.length) * (cardH + cardGap);
+  svg += `${panel(tableH)}${title("Points de passage")}`;
+  if (!rows.length) {
+    svg += `<text x="${X}" y="${y + 56}" ${f} font-size="13" fill="${palette.muted}">Aucune prévision calculée.</text>`;
+  }
+  const cellW = IN / 3;
+  rows.forEach((r, i) => {
+    const cx = X;
+    const cy = y + 40 + i * (cardH + cardGap);
+    const v = getRowCells(r); // distance, secteur, heure, altitude, météo, temp, ressenti, vent, rafale, pluie
+    const cell = (col, rowIdx, label, value) => {
+      const x = cx + 14 + col * ((IN - 28) / 3);
+      const top = cy + 116 + rowIdx * 40;
+      return `<text x="${x}" y="${top}" ${f} font-size="10" font-weight="600" letter-spacing="0.4" fill="${palette.muted}">${label}</text>
+        <text x="${x}" y="${top + 18}" ${f} font-size="14.5" fill="${palette.text}">${escapeXml(value)}</text>`;
+    };
+    svg += `
+      <rect x="${cx}" y="${cy}" width="${IN}" height="${cardH}" rx="12" fill="${palette.surfaceAlt}" stroke="${palette.border}"/>
+      <text x="${cx + 14}" y="${cy + 30}" ${f} font-size="19" font-weight="700" fill="${palette.text}">${escapeXml(v[0])}</text>
+      <text x="${cx + IN - 14}" y="${cy + 30}" text-anchor="end" ${f} font-size="19" font-weight="700" fill="${palette.text}">${escapeXml(v[2])}</text>
+      <text x="${cx + 14}" y="${cy + 52}" ${f} font-size="13" fill="${palette.muted}">${escapeXml(trunc(v[1], 46))}</text>
+      <line x1="${cx + 14}" y1="${cy + 64}" x2="${cx + IN - 14}" y2="${cy + 64}" stroke="${palette.border}"/>
+      <text x="${cx + 14}" y="${cy + 90}" ${f} font-size="15" font-weight="600" fill="${palette.text}">${escapeXml(v[4])}</text>
+      <line x1="${cx + 14}" y1="${cy + 102}" x2="${cx + IN - 14}" y2="${cy + 102}" stroke="${palette.border}"/>
+      ${cell(0, 0, "TEMPÉRATURE", v[5])}${cell(1, 0, "RESSENTI", v[6])}${cell(2, 0, "VENT", v[7])}
+      ${cell(0, 1, "RAFALE", v[8])}${cell(1, 1, "PLUIE", v[9])}${cell(2, 1, "ALTITUDE", v[3])}`;
+    if (withAir) {
+      svg += `<text x="${cx + 14}" y="${cy + 200}" ${f} font-size="10" font-weight="600" letter-spacing="0.4" fill="${palette.muted}">AIR (AQI)</text>
+        ${airCellSvg(r.air, cx + 14, cy + 222, palette)}`;
+    }
+  });
+  y += tableH + P;
+
+  const totalHeight = y;
+  const svgDoc = `
+    <svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${totalHeight}" viewBox="0 0 ${W} ${totalHeight}">
+      <rect width="100%" height="100%" fill="${palette.bg}"/>
+      ${svg}
+    </svg>`;
+
+  // Échelle la plus fine possible sans dépasser les limites d'un canvas mobile
+  const scale = Math.min(3, 15000 / totalHeight);
+  downloadSvgAsPng(svgDoc, W, totalHeight, scale, palette.bg);
+}
+
 async function exportResultsAsImage() {
   if (!routePoints.length) {
     setStatus("Aucune donnée à exporter en image.", true);
@@ -202,6 +402,9 @@ async function exportResultsAsImage() {
   }
 
   setStatus("Génération de l'image...");
+
+  // Écran tactile : image étroite et lisible sur un téléphone
+  if (isTouchScreen || window.__forceMobileExport) return exportResultsAsImageMobile();
 
   const palette = getThemePalette();
   const padding = 28;
@@ -225,19 +428,7 @@ async function exportResultsAsImage() {
 
   // Synthèse : un cadre, grille de 4 colonnes (icône, libellé, valeur)
   const sumCols = 4;
-  const sumItems = [
-    ["dist", "DISTANCE", "sumDistance"],
-    ["up", "DÉNIVELÉ +", "sumElevation"],
-    ["time", "DURÉE ESTIMÉE", "sumDuration"],
-    metricModeEl.value === "pace" ? ["speed", "ALLURE (min/km)"] : ["speed", "VITESSE MOYENNE (km/h)"],
-    ["wind", "VENT MAXIMAL", "sumMaxWind"],
-    ["uv", "INDICE UV", "sumUv", "sumUvDot"],
-    ["storm", "RISQUE D'ORAGE", "sumStorm", "sumStormDot"],
-    ["vis", "VISIBILITÉ", "sumVisibility", "sumVisibilityDot"]
-  ];
-  if (!document.getElementById("sumPollenCard").hidden) {
-    sumItems.push(["pollen", "POLLENS", "sumPollen", "sumPollenDot"]);
-  }
+  const sumItems = buildSummaryItems();
   const sumRowH = 64;
   const sumPanelH = Math.ceil(sumItems.length / sumCols) * sumRowH + 24;
   const cardsBlockH = sumPanelH + 16;
@@ -396,30 +587,5 @@ async function exportResultsAsImage() {
     </svg>
   `;
 
-  const svgBlob = new Blob([svgDoc], { type: "image/svg+xml;charset=utf-8" });
-  const svgUrl = URL.createObjectURL(svgBlob);
-  const img = new Image();
-  img.onload = () => {
-    const canvas = document.createElement("canvas");
-    canvas.width = width;
-    canvas.height = totalHeight;
-    const ctx = canvas.getContext("2d");
-    ctx.fillStyle = palette.bg;
-    ctx.fillRect(0, 0, width, totalHeight);
-    ctx.drawImage(img, 0, 0);
-    URL.revokeObjectURL(svgUrl);
-
-    canvas.toBlob((pngBlob) => {
-      if (!pngBlob) return;
-      const pngUrl = URL.createObjectURL(pngBlob);
-      const filename = getExportPngFilename();
-      const a = document.createElement("a");
-      a.href = pngUrl;
-      a.download = filename;
-      a.click();
-      URL.revokeObjectURL(pngUrl);
-      setStatus(`Image exportée : ${filename}`);
-    }, "image/png");
-  };
-  img.src = svgUrl;
+  downloadSvgAsPng(svgDoc, width, totalHeight, 1, palette.bg);
 }
