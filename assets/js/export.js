@@ -184,6 +184,17 @@ async function drawMapCapture(m, mapEl, maxBoxW, maxBoxH) {
   };
 }
 
+// Cellule « Air (AQI) » de l'export : pastille colorée avec la valeur, puis le niveau
+function airCellSvg(air, x, ry, palette) {
+  const f = 'font-family="system-ui, sans-serif"';
+  if (!air) return `<text x="${x}" y="${ry + 4}" ${f} font-size="12.5" fill="${palette.muted}">—</text>`;
+  const [, name, bg, fg] = airLevelOf(air.aqi);
+  const level = name === "Extrêmement mauvais" ? "Extrême" : name;
+  return `<rect x="${x}" y="${ry - 9}" width="30" height="18" rx="9" fill="${bg}"/>
+    <text x="${x + 15}" y="${ry + 4}" text-anchor="middle" ${f} font-size="12" font-weight="700" fill="${fg}">${Math.round(air.aqi)}</text>
+    <text x="${x + 37}" y="${ry + 4}" ${f} font-size="12.5" fill="${palette.text}">${escapeXml(level)}</text>`;
+}
+
 async function exportResultsAsImage() {
   if (!routePoints.length) {
     setStatus("Aucune donnée à exporter en image.", true);
@@ -194,7 +205,7 @@ async function exportResultsAsImage() {
 
   const palette = getThemePalette();
   const padding = 28;
-  const colXOffsets = [16, 100, 355, 425, 495, 670, 750, 830, 930, 1005];
+  const colXOffsets = [16, 96, 290, 358, 424, 596, 684, 756, 842, 920, 1018];
   const colTitles = [
     "Distance",
     "Secteur",
@@ -205,7 +216,8 @@ async function exportResultsAsImage() {
     "Ressenti",
     "Vent",
     "Rafale",
-    "Pluie"
+    "Pluie",
+    "Air (AQI)"
   ];
   const tableWidth = 1144;
   const width = tableWidth + padding * 2;
@@ -363,8 +375,11 @@ async function exportResultsAsImage() {
       const vals = getRowCells(r);
       tableSvg += `<line x1="${padding + 14}" y1="${ry - 14}" x2="${padding + tableWidth - 14}" y2="${ry - 14}" stroke="${palette.border}" stroke-width="1"/>`;
       vals.forEach((v, cIdx) => {
-        tableSvg += `<text x="${padding + colXOffsets[cIdx]}" y="${ry + 4}" font-family="system-ui, sans-serif" font-size="12.5" fill="${palette.text}">${escapeXml(v)}</text>`;
+        // Le secteur est tronqué pour ne pas empiéter sur la colonne suivante
+        const text = cIdx === 1 && v.length > 30 ? `${v.slice(0, 29)}…` : v;
+        tableSvg += `<text x="${padding + colXOffsets[cIdx]}" y="${ry + 4}" font-family="system-ui, sans-serif" font-size="12.5" fill="${palette.text}">${escapeXml(text)}</text>`;
       });
+      tableSvg += airCellSvg(r.air, padding + colXOffsets[10], ry, palette);
     });
   } else {
     const ry = headY + 22;
