@@ -211,9 +211,25 @@ async function exportResultsAsImage() {
   const width = tableWidth + padding * 2;
   const panelInnerW = tableWidth - 32;
 
-  const cardsPerRow = 4;
-  const cardRowsCount = Math.ceil(8 / cardsPerRow); // 8 cartes : 2 rangées
-  const cardsBlockH = cardRowsCount * 94 + 10;
+  // Synthèse : un cadre, grille de 4 colonnes (icône, libellé, valeur)
+  const sumCols = 4;
+  const sumItems = [
+    ["dist", "DISTANCE", "sumDistance"],
+    ["up", "DÉNIVELÉ +", "sumElevation"],
+    ["time", "DURÉE ESTIMÉE", "sumDuration"],
+    metricModeEl.value === "pace" ? ["time", "ALLURE (min/km)"] : ["time", "VITESSE MOYENNE (km/h)"],
+    ["wind", "VENT MAXIMAL", "sumMaxWind"],
+    ["uv", "INDICE UV", "sumUv", "sumUvDot"],
+    ["storm", "RISQUE D'ORAGE", "sumStorm", "sumStormDot"],
+    ["vis", "VISIBILITÉ", "sumVisibility", "sumVisibilityDot"]
+  ];
+  if (!document.getElementById("sumPollenCard").hidden) {
+    sumItems.push(["pollen", "POLLENS", "sumPollen", "sumPollenDot"]);
+  }
+  const sumRowH = 64;
+  const sumPanelH = Math.ceil(sumItems.length / sumCols) * sumRowH + 24;
+  const cardsBlockH = sumPanelH + 16;
+  const airPanelH = lastAirPanel ? 214 : 0;
   const mapBoxH = 380;
   const chartHeight = 250;
   const rowHeight = 32;
@@ -225,6 +241,7 @@ async function exportResultsAsImage() {
     (mapBoxH + 52) +
     6 * (chartHeight + 52) +
     tableBoxH +
+    (airPanelH ? airPanelH + 16 : 0) +
     20;
 
   const mapCapture = await captureOptimalMapDataUrl(panelInnerW, mapBoxH - 44);
@@ -239,34 +256,33 @@ async function exportResultsAsImage() {
   ].map(([title, id]) => ({ title, src: exportCharts[id] }));
 
   let yCursor = padding;
-  const cards = [
-    ["DISTANCE TOTALE", "sumDistance"],
-    ["DÉNIVELÉ POSITIF (D+)", "sumElevation"],
-    metricModeEl.value === "pace" ? ["ALLURE (min/km)"] : ["VITESSE MOYENNE (km/h)"],
-    ["DURÉE ESTIMÉE", "sumDuration"],
-    ["VENT MAXIMAL", "sumMaxWind"],
-    ["INDICE UV", "sumUv"],
-    ["RISQUE D'ORAGE", "sumStorm"],
-    ["VISIBILITÉ", "sumVisibility"]
-  ].map(([label, id]) => ({
-    label,
-    val: id ? document.getElementById(id).textContent : metricValueEl.value.trim() || "—"
-  }));
-
   const svgPanel = (height) =>
     `<rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${height}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>`;
   const svgTitle = (title, dy) =>
     `<text x="${padding + 16}" y="${yCursor + dy}" font-family="system-ui, sans-serif" font-size="16" fill="${palette.text}" font-weight="700">${title}</text>`;
 
-  const cardW = (tableWidth - 12 * (cardsPerRow - 1)) / cardsPerRow;
-  let cardsSvg = "";
-  cards.forEach((c, i) => {
-    const cx = padding + (i % cardsPerRow) * (cardW + 12);
-    const cy = yCursor + Math.floor(i / cardsPerRow) * 94;
+  const accent = getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#6d28d9";
+  const colW = (tableWidth - 32) / sumCols;
+  let cardsSvg = `<rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${sumPanelH}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>`;
+  sumItems.forEach(([icon, label, id, dotId], i) => {
+    const col = i % sumCols;
+    const row = Math.floor(i / sumCols);
+    const x = padding + 16 + col * colW;
+    const y = yCursor + 12 + row * sumRowH;
+    if (row > 0 && col === 0) {
+      cardsSvg += `<line x1="${padding + 16}" y1="${y}" x2="${padding + tableWidth - 16}" y2="${y}" stroke="${palette.border}"/>`;
+    }
+    const raw = id ? document.getElementById(id).textContent : metricValueEl.value.trim() || "—";
+    const dot = dotId ? document.getElementById(dotId) : null;
+    const dotColor = dot && !dot.hidden ? dot.style.background : null;
+    const cy = y + sumRowH / 2 - 6;
+    const tx = x + 36 + 12;
     cardsSvg += `
-      <rect x="${cx}" y="${cy}" width="${cardW}" height="82" rx="10" fill="${palette.surface}" stroke="${palette.border}"/>
-      <text x="${cx + 14}" y="${cy + 26}" font-family="system-ui, sans-serif" font-size="12" fill="${palette.muted}" font-weight="600">${escapeXml(c.label)}</text>
-      <text x="${cx + 14}" y="${cy + 58}" font-family="system-ui, sans-serif" font-size="22" fill="${palette.text}" font-weight="700">${escapeXml(c.val)}</text>
+      <rect x="${x}" y="${cy - 18}" width="36" height="36" rx="10" fill="${accent}" fill-opacity="0.16"/>
+      <path d="${SUMMARY_ICON_PATHS[icon]}" transform="translate(${x + 8} ${cy - 10}) scale(0.8333)" fill="${accent}"/>
+      <text x="${tx}" y="${cy - 5}" font-family="system-ui, sans-serif" font-size="11" fill="${palette.muted}" font-weight="600" letter-spacing="0.5">${escapeXml(label)}</text>
+      ${dotColor ? `<circle cx="${tx + 5}" cy="${cy + 11}" r="5" fill="${dotColor}"/>` : ""}
+      <text x="${tx + (dotColor ? 16 : 0)}" y="${cy + 17}" font-family="system-ui, sans-serif" font-size="19" fill="${palette.text}" font-weight="700">${escapeXml(raw)}</text>
     `;
   });
 
@@ -289,6 +305,47 @@ async function exportResultsAsImage() {
     `;
     yCursor += chartHeight + 52;
   });
+
+  let airSvg = "";
+  if (lastAirPanel) {
+    const A = lastAirPanel;
+    const f = 'font-family="system-ui, sans-serif"';
+    const bx = padding + 16;
+    const boxW = (tableWidth - 32 - 24) / 3;
+    const by = yCursor + 40;
+    airSvg += `${svgPanel(airPanelH)}${svgTitle("Qualité de l'air", 24)}`;
+    const box = (i, label) => {
+      const x = bx + i * (boxW + 12);
+      airSvg += `<rect x="${x}" y="${by}" width="${boxW}" height="88" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>
+        <text x="${x + 14}" y="${by + 24}" ${f} font-size="11" fill="${palette.muted}" font-weight="600" letter-spacing="0.5">${label}</text>`;
+      return x + 14;
+    };
+    const pill = (x, v, bg, fg, level, sub) => {
+      airSvg += `<rect x="${x}" y="${by + 36}" width="58" height="38" rx="10" fill="${bg}"/>
+        <text x="${x + 29}" y="${by + 63}" text-anchor="middle" ${f} font-size="24" font-weight="800" fill="${fg}">${v}</text>
+        <text x="${x + 72}" y="${by + (sub ? 53 : 62)}" ${f} font-size="19" font-weight="700" fill="${palette.text}">${escapeXml(level)}</text>
+        ${sub ? `<text x="${x + 72}" y="${by + 71}" ${f} font-size="13" fill="${palette.muted}">${escapeXml(sub)}</text>` : ""}`;
+    };
+    pill(box(0, "AQI MAXIMAL"), A.max.value, A.max.bg, A.max.fg, A.max.level, `à ${A.max.time} · km ${A.max.km}`);
+    pill(box(1, "AQI MOYEN"), A.mean.value, A.mean.bg, A.mean.fg, A.mean.level, "");
+    const mx = box(2, "POLLUANT PRINCIPAL");
+    airSvg += `<text x="${mx}" y="${by + 58}" ${f} font-size="22" font-weight="700" fill="${palette.text}">${escapeXml(A.main?.symbol ?? "—")}</text>
+      <text x="${mx}" y="${by + 77}" ${f} font-size="13" fill="${palette.muted}">${escapeXml(A.main?.name ?? "")}</text>`;
+
+    const barX = bx;
+    const barW = tableWidth - 32;
+    const barY = yCursor + 172;
+    const cellW = barW / A.cells.length;
+    airSvg += `<text x="${barX}" y="${yCursor + 152}" ${f} font-size="12" fill="${palette.muted}">Évolution de l'AQI pendant la sortie</text>
+      <clipPath id="airClip"><rect x="${barX}" y="${barY}" width="${barW}" height="16" rx="8"/></clipPath>
+      <g clip-path="url(#airClip)">${A.cells
+        .map((c, i) => `<rect x="${barX + i * cellW}" y="${barY}" width="${cellW - 1}" height="16" fill="${c || palette.border}"/>`)
+        .join("")}</g>
+      <text x="${barX + (A.maxIdx + 0.5) * cellW}" y="${barY - 8}" text-anchor="middle" ${f} font-size="12" font-weight="700" fill="${palette.text}">${A.max.value}</text>
+      <text x="${barX}" y="${barY + 32}" ${f} font-size="12" fill="${palette.muted}">${A.first}</text>
+      <text x="${barX + barW}" y="${barY + 32}" text-anchor="end" ${f} font-size="12" fill="${palette.muted}">${A.last}</text>`;
+    yCursor += airPanelH + 16;
+  }
 
   let tableSvg = `
     ${svgPanel(tableBoxH)}
@@ -319,6 +376,7 @@ async function exportResultsAsImage() {
       <rect width="100%" height="100%" fill="${palette.bg}"/>
       ${cardsSvg}
       ${sectionsSvg}
+      ${airSvg}
       ${tableSvg}
     </svg>
   `;

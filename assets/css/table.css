@@ -39,7 +39,8 @@ th {
       "meteo meteo"
       "temp ress"
       "vent rafale"
-      "pluie alt";
+      "pluie alt"
+	  "air air";
     gap: 8px 12px;
     padding: 12px 14px;
     border: 1px solid var(--border);
@@ -65,6 +66,7 @@ th {
   tbody td:nth-child(8) { grid-area: vent; }
   tbody td:nth-child(9) { grid-area: rafale; }
   tbody td:nth-child(10) { grid-area: pluie; }
+  tbody td:nth-child(11) { grid-area: air; }
   tbody td:nth-child(1)::before,
   tbody td:nth-child(2)::before,
   tbody td:nth-child(3)::before,

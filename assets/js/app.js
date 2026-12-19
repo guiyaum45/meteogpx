@@ -8,6 +8,7 @@ function renderRouteOnly() {
   smooth5KmRows = [];
 
   updateSummary(totalDist, getEffectiveSpeedKmh(), "—");
+  hideAirResults();
   renderMap(routePoints, [], []);
   renderCharts(routePoints);
   renderTable([]);
@@ -48,6 +49,10 @@ async function recomputeAll() {
       resolveEstimatedSector(p.lat, p.lon)
     );
 
+    setStatus("Récupération de la qualité de l'air...");
+    const airData = await fetchAirForPoints([...cps, ...smooth5KmPts]);
+    const etaAt = (pt) => new Date(startDate.getTime() + (pt.distKm / speedKmh) * 3600 * 1000);
+
     // Heure de passage et prévision horaire la plus proche pour un point
     const forecastAt = (pt, forecastIdx) => {
       const eta = new Date(startDate.getTime() + (pt.distKm / speedKmh) * 3600 * 1000);
@@ -71,7 +76,8 @@ async function recomputeAll() {
         precip: Number(hourly.precipitation[i]) || 0,
         precipProb: Number(hourlyOr(hourly.precipitation_probability, i, 0)),
         windArrow: windDegToSectorAndArrow(hourly.wind_direction_10m[i]).arrow,
-        weatherText: wmoToFrench(hourly.weather_code[i])
+        weatherText: wmoToFrench(hourly.weather_code[i]),
+        air: airAt(airData[idx], eta)
       };
     });
 
@@ -107,11 +113,18 @@ async function recomputeAll() {
     checkpointRows = enrichedCps;
     smooth5KmRows = enrichedSmooth5Km;
 
+    const uvMax = extremum(enrichedSmooth5Km, "uv", Math.max);
+    const capeMax = extremum(enrichedSmooth5Km, "cape", Math.max);
+    const visMin = extremum(enrichedSmooth5Km, "visibility", Math.min);
     updateSummary(totalDist, speedKmh, `${maxWind.toFixed(1)} km/h`, {
-      uv: formatUv(extremum(enrichedSmooth5Km, "uv", Math.max)),
-      storm: formatStorm(extremum(enrichedSmooth5Km, "cape", Math.max)),
-      visibility: formatVisibility(extremum(enrichedSmooth5Km, "visibility", Math.min))
+      uv: formatUv(uvMax),
+      storm: formatStorm(capeMax),
+      visibility: formatVisibility(visMin),
+      dots: { uv: riskColor(UV_LEVELS, uvMax), storm: riskColor(STORM_LEVELS, capeMax), visibility: visibilityColor(visMin) }
     });
+    const airSamples = smooth5KmPts.map((pt, idx) => airAt(airData[cps.length + idx], etaAt(pt)));
+    renderAirPanel(airSamples, smooth5KmPts);
+    renderPollenCard(airSamples);
     renderMap(routePoints, enrichedCps, enrichedWindRoute);
     renderCharts(routePoints);
     renderTable(enrichedCps);

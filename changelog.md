@@ -9,7 +9,15 @@
 Toutes les modifications notables de ce projet sont documentées dans ce fichier.
 Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) et ce projet adhère au [Semantic Versioning](https://semver.org/).
 
-## [1.11] - 2026-12-19
+## [1.12] - 2026-12-19
+
+### Added
+- Ajout de "Qualité de l'air" avec AQI Max, AQI Moyen et Polluant principal
+- Colonne "Air (AQI)" dans le tableau
+- Ajout de la pastille "Pollens"
+- Les pastilles du sommaire ont été retravaillées.
+
+## [1.11] - 2026-12-18
 
 ### Added
 - Ajout de "Récents" pour le choix du fichier permettant de recharger une sélection récente avec les critères.

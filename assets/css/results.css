@@ -1,30 +1,41 @@
 /* Résultats : cartes de synthèse, légendes et info-bulle des graphiques, conteneur de graphique */
 
+/* Synthèse : un seul cadre, grille d'icônes + libellé + valeur */
 .summary-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.sum-item {
+  display: flex;
+  align-items: center;
   gap: 12px;
+  min-width: 0;
+  padding: 14px 4px;
 }
 
-.card {
-  background: var(--surface);
-  border: 1px solid var(--border);
+.sum-item:nth-child(n + 5) { border-top: 1px solid var(--border); }
+
+.sum-ico {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
   border-radius: 10px;
-  padding: 12px 14px;
-  box-shadow: var(--shadow);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
 }
 
-.card-label {
-  font-size: 0.78rem;
-  color: var(--muted);
-  text-transform: uppercase;
-  letter-spacing: 0.03em;
-}
+.sum-ico svg { width: 20px; height: 20px; fill: currentColor; }
+.sum-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.sum-label { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.sum-value { display: flex; align-items: flex-start; gap: 6px; font-size: 1.1rem; font-weight: 700; color: var(--text); }
+.sum-dot { flex: none; width: 10px; height: 10px; margin-top: 0.4em; border-radius: 50%; }
 
-.card-value {
-  font-size: 1.25rem;
-  font-weight: 700;
-  margin-top: 4px;
+@media (max-width: 900px) {
+  .summary-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sum-item:nth-child(n + 3) { border-top: 1px solid var(--border); }
 }
 
 .chart-legend {
@@ -112,4 +123,63 @@
   position: relative;
   height: 290px;
   width: 100%;
+}
+
+/* Qualité de l'air : bloc de synthèse, barre d'évolution, badges et pastilles */
+.aqi-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
+
+.aqi-badge {
+  display: inline-block;
+  min-width: 34px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 0.82rem;
+}
+
+.air-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+
+.air-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.air-lbl { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
+.air-val { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.air-num { padding: 4px 12px; border-radius: 10px; font-size: 1.9rem; font-weight: 800; line-height: 1; }
+.air-main { font-size: 1.25rem; font-weight: 700; color: var(--text); }
+.air-sub { font-size: 0.85rem; color: var(--muted); }
+
+.air-bar-wrap { margin-top: 16px; }
+.air-bar-title { margin-bottom: 6px; font-size: 0.8rem; color: var(--muted); }
+.air-track { position: relative; padding-top: 20px; }
+.air-bar { display: flex; gap: 1px; height: 20px; border-radius: 10px; overflow: hidden; }
+.air-bar i { flex: 1; display: block; }
+
+.air-max {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--text);
+  white-space: nowrap;
+}
+
+.air-max::after { content: ""; border: 5px solid transparent; border-top-color: var(--text); border-bottom: 0; }
+.air-times { display: flex; justify-content: space-between; margin-top: 6px; font-size: 0.78rem; color: var(--muted); }
+
+@media (max-width: 640px) {
+  .air-stats { grid-template-columns: 1fr 1fr; }
+  .air-stats .air-stat:first-child { grid-column: 1 / -1; }
 }
