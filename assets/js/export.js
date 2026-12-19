@@ -217,7 +217,7 @@ async function exportResultsAsImage() {
     ["dist", "DISTANCE", "sumDistance"],
     ["up", "DÉNIVELÉ +", "sumElevation"],
     ["time", "DURÉE ESTIMÉE", "sumDuration"],
-    metricModeEl.value === "pace" ? ["time", "ALLURE (min/km)"] : ["time", "VITESSE MOYENNE (km/h)"],
+    metricModeEl.value === "pace" ? ["speed", "ALLURE (min/km)"] : ["speed", "VITESSE MOYENNE (km/h)"],
     ["wind", "VENT MAXIMAL", "sumMaxWind"],
     ["uv", "INDICE UV", "sumUv", "sumUvDot"],
     ["storm", "RISQUE D'ORAGE", "sumStorm", "sumStormDot"],
