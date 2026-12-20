@@ -120,7 +120,7 @@ async function recomputeAll() {
       uv: formatUv(uvMax),
       storm: formatStorm(capeMax),
       visibility: formatVisibility(visMin),
-      dots: { uv: riskColor(UV_LEVELS, uvMax), storm: riskColor(STORM_LEVELS, capeMax), visibility: visibilityColor(visMin) }
+      dots: { storm: riskColor(STORM_LEVELS, capeMax), visibility: visibilityColor(visMin) }
     });
     const airSamples = smooth5KmPts.map((pt, idx) => airAt(airData[cps.length + idx], etaAt(pt)));
     renderAirPanel(airSamples, smooth5KmPts);

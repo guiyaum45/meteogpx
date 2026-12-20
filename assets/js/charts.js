@@ -271,7 +271,7 @@ function buildChartConfigs(pts, tooltipsEnabled) {
   const headwinds = series("headwind");
   const windLimit = Math.max(10, Math.ceil(Math.max(0, ...headwinds.map(Math.abs)) / 5) * 5);
   const relWindY = axisOptions(palette, "Vent relatif (km/h)", { min: -windLimit, max: windLimit });
-  relWindY.ticks.callback = (v) => (v > 0 ? `+${v}` : `${v}`);
+  relWindY.ticks.callback = (v) => (v > 0 ? `${v}` : `${-v}`);
   relWindY.grid = { color: (c) => (c.tick.value === 0 ? palette.muted : palette.gridColor) };
 
   const relWindChartConfig = areaChartConfig(

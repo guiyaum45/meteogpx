@@ -15,6 +15,9 @@ Le format s'inspire de [Keep a Changelog](https://keepachangelog.com/fr/1.1.0/) 
 - Ajout de "Qualité de l'air" avec AQI Max, AQI Moyen et Polluant principal
 - Colonne "Air (AQI)" dans le tableau
 - Ajout de la pastille "Pollens"
+- Ajout de la pastille "Départ" en export.
+
+### Fixed
 - Les pastilles du sommaire ont été retravaillées.
 
 ## [1.11] - 2026-12-18

@@ -200,17 +200,21 @@ function renderAirPanel(samples, pts) {
 }
 
 function renderPollenCard(samples) {
-  const card = document.getElementById("sumPollenCard");
   const worst = worstPollen(samples);
-  card.hidden = !worst;
-  if (!worst) return;
+  if (!worst) return resetPollenCard();
   const [label, bg] = POLLEN_LEVELS[worst.level];
   document.getElementById("sumPollen").textContent = `${worst.name} : ${label}`;
   setSummaryDot("sumPollenDot", bg);
 }
 
+// Pas de donnée (hors saison, hors zone ou hors prévision) : « — »
+function resetPollenCard() {
+  document.getElementById("sumPollen").textContent = "—";
+  setSummaryDot("sumPollenDot", null);
+}
+
 function hideAirResults() {
   lastAirPanel = null;
   document.getElementById("airPanel").hidden = true;
-  document.getElementById("sumPollenCard").hidden = true;
+  resetPollenCard();
 }

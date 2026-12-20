@@ -225,22 +225,50 @@ function downloadSvgAsPng(svgDoc, width, height, scale, background) {
   img.src = svgUrl;
 }
 
-// Éléments de la synthèse exportée : [icône, libellé, id de la valeur, id de la pastille]
+// Éléments de la synthèse exportée : [icône, libellé, id de la valeur, id de la pastille, valeur fixe]
 function buildSummaryItems() {
-  const items = [
+  const start = startDateEl.value; // AAAA-MM-JJThh:mm
+  const startText = start ? `${start.slice(8, 10)}/${start.slice(5, 7)} ${start.slice(11, 16)}` : "—";
+  const speedItem = metricModeEl.value === "pace" ? ["speed", "ALLURE (min/km)"] : ["speed", "VITESSE MOYENNE (km/h)"];
+  return [
     ["dist", "DISTANCE", "sumDistance"],
     ["up", "DÉNIVELÉ +", "sumElevation"],
+    ["start", "DÉPART", null, null, startText],
     ["time", "DURÉE ESTIMÉE", "sumDuration"],
-    metricModeEl.value === "pace" ? ["speed", "ALLURE (min/km)"] : ["speed", "VITESSE MOYENNE (km/h)"],
+    [...speedItem, null, null, metricValueEl.value.trim() || "—"],
     ["wind", "VENT MAXIMAL", "sumMaxWind"],
-    ["uv", "INDICE UV", "sumUv", "sumUvDot"],
+    ["uv", "INDICE UV", "sumUv"],
     ["storm", "RISQUE D'ORAGE", "sumStorm", "sumStormDot"],
-    ["vis", "VISIBILITÉ", "sumVisibility", "sumVisibilityDot"]
+    ["vis", "VISIBILITÉ MIN.", "sumVisibility", "sumVisibilityDot"],
+    ["pollen", "POLLENS", "sumPollen", "sumPollenDot"]
   ];
-  if (!document.getElementById("sumPollenCard").hidden) {
-    items.push(["pollen", "POLLENS", "sumPollen", "sumPollenDot"]);
+}
+
+// Valeur d'un élément de la synthèse : pastille UV (couleur + valeur), pastille de risque ou texte seul
+function summaryValueSvg([, , id, dotId, fixed], tx, baseY, size, palette, maxW = Infinity) {
+  const f = 'font-family="system-ui, sans-serif"';
+  const el = id ? document.getElementById(id) : null;
+  const badge = el?.querySelector(".aqi-badge");
+  if (badge) {
+    const level = el.textContent.replace(badge.textContent, "").trim();
+    const ph = Math.round(size * 1.25);
+    const pw = Math.round(size * 2.1);
+    const py = baseY - ph + 5;
+    return `<rect x="${tx}" y="${py}" width="${pw}" height="${ph}" rx="${ph / 2}" fill="${badge.style.background}"/>
+      <text x="${tx + pw / 2}" y="${baseY}" text-anchor="middle" ${f} font-size="${Math.round(size * 0.78)}" font-weight="700" fill="${badge.style.color}">${escapeXml(badge.textContent)}</text>
+      <text x="${tx + pw + 8}" y="${baseY}" ${f} font-size="${size}" font-weight="700" fill="${palette.text}">${escapeXml(level)}</text>`;
   }
-  return items;
+  const dot = dotId ? document.getElementById(dotId) : null;
+  const dotColor = dot && !dot.hidden ? dot.style.background : null;
+  let text = fixed ?? el?.textContent ?? "—";
+  // Texte trop long pour la colonne : on réduit la police (12 px minimum), puis on tronque
+  const room = maxW - (dotColor ? 16 : 0);
+  const fit = Math.max(12, Math.min(size, room / (text.length * 0.56)));
+  const maxChars = Math.floor(room / (fit * 0.56));
+  if (text.length > maxChars) text = `${text.slice(0, maxChars - 1)}…`;
+  size = Math.round(fit * 10) / 10;
+  return `${dotColor ? `<circle cx="${tx + 5}" cy="${baseY - size * 0.35}" r="5" fill="${dotColor}"/>` : ""}
+    <text x="${tx + (dotColor ? 16 : 0)}" y="${baseY}" ${f} font-size="${size}" font-weight="700" fill="${palette.text}">${escapeXml(text)}</text>`;
 }
 
 // Export pour téléphone : image de 420 px de large (la largeur d'un écran Android), texte de taille
@@ -268,22 +296,19 @@ async function exportResultsAsImageMobile() {
   const sumRowH = 60;
   const sumH = Math.ceil(items.length / 2) * sumRowH + 16;
   svg += panel(sumH);
-  items.forEach(([icon, label, id, dotId], i) => {
+  items.forEach((item, i) => {
+    const [icon, label] = item;
     const col = i % 2;
     const row = Math.floor(i / 2);
     const x = X + col * (IN / 2);
     const cy = y + 8 + row * sumRowH + sumRowH / 2;
     if (row > 0 && col === 0) svg += `<line x1="${X}" y1="${cy - sumRowH / 2}" x2="${X + IN}" y2="${cy - sumRowH / 2}" stroke="${palette.border}"/>`;
-    const raw = id ? document.getElementById(id).textContent : metricValueEl.value.trim() || "—";
-    const dot = dotId ? document.getElementById(dotId) : null;
-    const dotColor = dot && !dot.hidden ? dot.style.background : null;
     const tx = x + 48;
     svg += `
       <rect x="${x}" y="${cy - 18}" width="36" height="36" rx="10" fill="${accent}" fill-opacity="0.16"/>
       <path d="${SUMMARY_ICON_PATHS[icon]}" transform="translate(${x + 8} ${cy - 10}) scale(0.8333)" fill="${accent}"/>
       <text x="${tx}" y="${cy - 4}" ${f} font-size="10.5" font-weight="600" letter-spacing="0.4" fill="${palette.muted}">${escapeXml(label)}</text>
-      ${dotColor ? `<circle cx="${tx + 5}" cy="${cy + 11}" r="5" fill="${dotColor}"/>` : ""}
-      <text x="${tx + (dotColor ? 15 : 0)}" y="${cy + 16}" ${f} font-size="15" font-weight="700" fill="${palette.text}">${escapeXml(raw)}</text>`;
+      ${summaryValueSvg(item, tx, cy + 16, 15, palette, IN / 2 - 48)}`;
   });
   y += sumH + 14;
 
@@ -467,7 +492,8 @@ async function exportResultsAsImage() {
   const accent = getComputedStyle(document.body).getPropertyValue("--accent").trim() || "#6d28d9";
   const colW = (tableWidth - 32) / sumCols;
   let cardsSvg = `<rect x="${padding}" y="${yCursor}" width="${tableWidth}" height="${sumPanelH}" rx="12" fill="${palette.surface}" stroke="${palette.border}"/>`;
-  sumItems.forEach(([icon, label, id, dotId], i) => {
+  sumItems.forEach((item, i) => {
+    const [icon, label] = item;
     const col = i % sumCols;
     const row = Math.floor(i / sumCols);
     const x = padding + 16 + col * colW;
@@ -475,18 +501,13 @@ async function exportResultsAsImage() {
     if (row > 0 && col === 0) {
       cardsSvg += `<line x1="${padding + 16}" y1="${y}" x2="${padding + tableWidth - 16}" y2="${y}" stroke="${palette.border}"/>`;
     }
-    const raw = id ? document.getElementById(id).textContent : metricValueEl.value.trim() || "—";
-    const dot = dotId ? document.getElementById(dotId) : null;
-    const dotColor = dot && !dot.hidden ? dot.style.background : null;
     const cy = y + sumRowH / 2 - 6;
     const tx = x + 36 + 12;
     cardsSvg += `
       <rect x="${x}" y="${cy - 18}" width="36" height="36" rx="10" fill="${accent}" fill-opacity="0.16"/>
       <path d="${SUMMARY_ICON_PATHS[icon]}" transform="translate(${x + 8} ${cy - 10}) scale(0.8333)" fill="${accent}"/>
       <text x="${tx}" y="${cy - 5}" font-family="system-ui, sans-serif" font-size="11" fill="${palette.muted}" font-weight="600" letter-spacing="0.5">${escapeXml(label)}</text>
-      ${dotColor ? `<circle cx="${tx + 5}" cy="${cy + 11}" r="5" fill="${dotColor}"/>` : ""}
-      <text x="${tx + (dotColor ? 16 : 0)}" y="${cy + 17}" font-family="system-ui, sans-serif" font-size="19" fill="${palette.text}" font-weight="700">${escapeXml(raw)}</text>
-    `;
+      ${summaryValueSvg(item, tx, cy + 17, 19, palette, colW - 48 - 8)}`;
   });
 
   yCursor += cardsBlockH;

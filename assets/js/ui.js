@@ -51,16 +51,16 @@ function updateSummary(totalDist, speedKmh, maxWindText, risks = {}) {
   document.getElementById("sumElevation").textContent = `${Math.round(routePoints._dPlus || 0)} m`;
   document.getElementById("sumDuration").textContent = formatDuration(totalDist / speedKmh);
   document.getElementById("sumMaxWind").textContent = maxWindText;
-  document.getElementById("sumUv").textContent = risks.uv ?? "—";
+  document.getElementById("sumUv").innerHTML = risks.uv ?? "—";
   document.getElementById("sumStorm").textContent = risks.storm ?? "—";
   document.getElementById("sumVisibility").textContent = risks.visibility ?? "—";
-  setSummaryDot("sumUvDot", risks.dots?.uv);
   setSummaryDot("sumStormDot", risks.dots?.storm);
   setSummaryDot("sumVisibilityDot", risks.dots?.visibility);
 }
 
 // Pastille de couleur selon le niveau de risque (vert, jaune, orange, rouge, violet)
 const RISK_COLORS = ["#50ccaa", "#f0e641", "#fb923c", "#ff5050", "#7d2181"];
+const RISK_TEXT = ["#111", "#111", "#111", "#111", "#fff"];
 
 function setSummaryDot(id, color) {
   const dot = document.getElementById(id);
@@ -74,8 +74,13 @@ const riskColor = (levels, value) => (value === null ? null : RISK_COLORS[levels
 const visibilityColor = (m) => (m === null ? null : m >= 10000 ? RISK_COLORS[0] : m >= 4000 ? RISK_COLORS[1] : m >= 1000 ? RISK_COLORS[2] : RISK_COLORS[3]);
 
 const levelOf = (levels, value) => levels.find(([max]) => value < max)[1];
-const formatUv = (v) => (v === null ? "—" : `${v.toFixed(1)} (${levelOf(UV_LEVELS, v)})`);
+// Indice UV : pastille de la couleur du niveau avec la valeur dedans, puis le niveau
+const formatUv = (v) => {
+  if (v === null) return "—";
+  const i = UV_LEVELS.findIndex(([max]) => v < max);
+  return `<span class="aqi-badge" style="background:${RISK_COLORS[i]};color:${RISK_TEXT[i]}">${v.toFixed(1)}</span> ${UV_LEVELS[i][1]}`;
+};
 const formatStorm = (v) => (v === null ? "—" : levelOf(STORM_LEVELS, v));
 
 const formatVisibility = (m) =>
-  m === null ? "—" : `min. ${m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`}`;
+  m === null ? "—" : m >= 1000 ? `${(m / 1000).toFixed(1)} km` : `${Math.round(m)} m`;
