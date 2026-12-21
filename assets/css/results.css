@@ -177,6 +177,37 @@
   white-space: nowrap;
 }
 
+.air-bar i { touch-action: pan-y; }
+
+.air-tip {
+  position: absolute;
+  bottom: calc(100% - 20px + 8px);
+  z-index: 5;
+  transform: translateX(-50%);
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.air-tip-title { font-weight: 700; }
+
+.air-tip::after {
+  content: "";
+  position: absolute;
+  top: 100%;
+  left: calc(50% + var(--caret, 0px));
+  margin-left: -5px;
+  border: 5px solid transparent;
+  border-top-color: var(--border);
+  border-bottom: 0;
+}
+
 .air-max::after { content: ""; border: 5px solid transparent; border-top-color: var(--text); border-bottom: 0; }
 .air-times { display: flex; justify-content: space-between; margin-top: 6px; font-size: 0.78rem; color: var(--muted); }
 
