@@ -141,11 +141,13 @@ async function loadCopyright() {
     const response = await fetch(COPYRIGHT_URL, { cache: "no-cache" });
     if (!response.ok) throw new Error("HTTP " + response.status);
     const lines = (await response.text()).trim().split(/\r?\n/);
-    document.getElementById("copyright").replaceChildren(...lines.map((line) => {
+    const divs = lines.map((line) => {
       const div = document.createElement("div");
       div.textContent = line.trim().replace(/^<div>|<\/div>$/g, "");
       return div;
-    }));
+    });
+    document.getElementById("copyright").replaceChildren(...divs);
+    if (divs[0]) await attachCredits(divs[0]); // « ? » à côté de la première ligne
   } catch (error) {
     console.error(error);  // le bloc reste vide
   }
