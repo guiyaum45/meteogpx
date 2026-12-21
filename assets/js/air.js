@@ -148,12 +148,7 @@ function renderAirPanel(samples, pts) {
   const maxIdx = valid.indexOf(max);
   const partial = ok.length < valid.length;
 
-  const cells = valid
-    .map((s, i) => {
-      const label = s ? `${airTimeHM(s.eta)} : ${Math.round(s.aqi)} (${airLevelOf(s.aqi)[1]})` : "Hors prévision";
-      return `<i style="background:${s ? airLevelOf(s.aqi)[2] : "var(--border)"}" title="${label}"></i>`;
-    })
-    .join("");
+  const cells = valid.map((s) => `<i style="background:${s ? airLevelOf(s.aqi)[2] : "var(--border)"}"></i>`).join("");
   const first = valid[0]?.eta ?? ok[0].eta;
   const lastEta = ok[ok.length - 1].eta;
 
@@ -194,9 +189,46 @@ function renderAirPanel(samples, pts) {
       <div class="air-track">
         <div class="air-max" style="left:${((maxIdx + 0.5) / valid.length) * 100}%">${Math.round(max.aqi)}</div>
         <div class="air-bar">${cells}</div>
+        <div class="air-tip" id="airTip" hidden></div>
       </div>
       <div class="air-times"><span>${airTimeHM(first)}</span><span>${airTimeHM(lastEta)}</span></div>
     </div>`;
+
+  setupAirTooltip(valid);
+}
+
+// Infobulle de la barre d'évolution, dans le style de celles des graphiques :
+// heure en gras, puis pastille colorée avec la valeur et le niveau
+function setupAirTooltip(valid) {
+  const track = document.querySelector("#airBody .air-track");
+  const bar = track.querySelector(".air-bar");
+  const tip = document.getElementById("airTip");
+
+  const show = (clientX) => {
+    const rect = bar.getBoundingClientRect();
+    const i = Math.min(valid.length - 1, Math.max(0, Math.floor(((clientX - rect.left) / rect.width) * valid.length)));
+    const s = valid[i];
+    if (s) {
+      const [, name, bg, fg] = airLevelOf(s.aqi);
+      tip.innerHTML = `<div class="air-tip-title">${airTimeHM(s.eta)}</div>
+        <div><span class="aqi-badge" style="background:${bg};color:${fg}">${Math.round(s.aqi)}</span> ${name}</div>`;
+    } else {
+      tip.innerHTML = '<div class="air-tip-title">Hors prévision</div>';
+    }
+    tip.hidden = false;
+    const cellCenter = ((i + 0.5) / valid.length) * rect.width;
+    const half = tip.offsetWidth / 2;
+    const x = Math.min(Math.max(cellCenter, half), rect.width - half);
+    tip.style.left = `${x}px`;
+    tip.style.setProperty("--caret", `${cellCenter - x}px`);
+  };
+  const hide = () => (tip.hidden = true);
+
+  bar.addEventListener("pointermove", (e) => show(e.clientX));
+  bar.addEventListener("pointerdown", (e) => show(e.clientX));
+  bar.addEventListener("pointerleave", (e) => e.pointerType === "mouse" && hide());
+  // Écran tactile : l'infobulle reste affichée jusqu'à un appui ailleurs
+  document.addEventListener("pointerdown", (e) => !track.contains(e.target) && hide());
 }
 
 function renderPollenCard(samples) {
