@@ -136,18 +136,48 @@ async function recomputeAll() {
   }
 }
 
+// Version de l'application : constante VERSION de sw.js (la même que celle du cache)
+async function loadAppVersion() {
+  try {
+    const response = await fetch("./sw.js", { cache: "no-cache" });
+    const match = (await response.text()).match(/const\s+VERSION\s*=\s*["']([^"']+)["']/);
+    return match ? match[1] : "";
+  } catch {
+    return "";
+  }
+}
+
+// copyright.md : une ligne = un bloc. Marqueurs remplacés au chargement :
+// [?] → bouton « ? » ouvrant les crédits (credits.md), [version] → VERSION de sw.js
 async function loadCopyright() {
   try {
     const response = await fetch(COPYRIGHT_URL, { cache: "no-cache" });
     if (!response.ok) throw new Error("HTTP " + response.status);
     const lines = (await response.text()).trim().split(/\r?\n/);
+    const [credits, version] = await Promise.all([loadCredits().catch(() => null), loadAppVersion()]);
+
+    let buttonPlaced = false;
     const divs = lines.map((line) => {
       const div = document.createElement("div");
-      div.textContent = line.trim().replace(/^<div>|<\/div>$/g, "");
+      const text = line.trim().replace(/^<div>|<\/div>$/g, "");
+      text.split(/(\[\?\]|\[version\])/).forEach((part) => {
+        if (part === "[version]") {
+          div.append(version);
+        } else if (part === "[?]") {
+          if (credits) {
+            div.append(credits.createButton());
+            buttonPlaced = true;
+          }
+        } else {
+          div.append(part);
+        }
+      });
       return div;
     });
-    document.getElementById("copyright").replaceChildren(...divs);
-    if (divs[0]) await attachCredits(divs[0]); // « ? » à côté de la première ligne
+    // Sans marqueur [?] dans le fichier, le bouton va à la fin de la première ligne
+    if (credits && !buttonPlaced && divs[0]) divs[0].append(" ", credits.createButton());
+
+    document.getElementById("copyright").replaceChildren(...divs, ...(credits ? [credits.bubble] : []));
   } catch (error) {
     console.error(error);  // le bloc reste vide
   }

@@ -55,12 +55,12 @@ function buildCreditsContent(markdown) {
   return nodes;
 }
 
-// Ajoute le « ? » à la fin de `line` et l'info-bulle sous forme de frère de la zone de copyright
-async function attachCredits(line) {
+// Lit credits.md et prépare l'info-bulle. Renvoie { bubble, createButton } ou null si le fichier est absent.
+// createButton() fabrique un bouton « ? » relié à l'info-bulle (à placer où le marqueur [?] apparaît).
+async function loadCredits() {
   const response = await fetch(CREDITS_URL, { cache: "no-cache" });
-  if (!response.ok) return; // pas de fichier : pas de bouton
+  if (!response.ok) return null; // pas de fichier : pas de bouton
 
-  const box = line.parentElement;
   const bubble = document.createElement("div");
   bubble.className = "info-bubble credits-bubble";
   bubble.id = "creditsInfo";
@@ -69,34 +69,40 @@ async function attachCredits(line) {
   bubble.hidden = true;
   bubble.append(...buildCreditsContent(await response.text()));
 
-  const btn = document.createElement("button");
-  btn.type = "button";
-  btn.className = "legend-help credits-help";
-  btn.textContent = "?";
-  btn.setAttribute("aria-label", "Crédits et licences");
-  btn.setAttribute("aria-haspopup", "dialog");
-  btn.setAttribute("aria-expanded", "false");
-  btn.setAttribute("aria-controls", "creditsInfo");
-  line.append(" ", btn);
-  box.append(bubble);
-
+  const buttons = [];
   const setOpen = (open) => {
     bubble.hidden = !open;
-    btn.setAttribute("aria-expanded", String(open));
+    buttons.forEach((btn) => btn.setAttribute("aria-expanded", String(open)));
   };
-  btn.addEventListener("click", () => setOpen(bubble.hidden));
+
   document.addEventListener("click", (e) => {
-    if (!bubble.hidden && !bubble.contains(e.target) && !btn.contains(e.target)) setOpen(false);
+    if (!bubble.hidden && !bubble.contains(e.target) && !buttons.some((btn) => btn.contains(e.target))) setOpen(false);
   });
   // Échap ferme d'abord l'info-bulle (sans fermer l'écran Réglages qui est derrière)
   document.addEventListener(
-    "keydown",
-    (e) => {
-      if (e.key === "Escape" && !bubble.hidden) {
-        setOpen(false);
-        e.stopImmediatePropagation();
-      }
-    },
-    true
+      "keydown",
+      (e) => {
+        if (e.key === "Escape" && !bubble.hidden) {
+          setOpen(false);
+          e.stopImmediatePropagation();
+        }
+      },
+      true
   );
+
+  const createButton = () => {
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "legend-help credits-help";
+    btn.textContent = "?";
+    btn.setAttribute("aria-label", "Crédits et licences");
+    btn.setAttribute("aria-haspopup", "dialog");
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", "creditsInfo");
+    btn.addEventListener("click", () => setOpen(bubble.hidden));
+    buttons.push(btn);
+    return btn;
+  };
+
+  return { bubble, createButton };
 }
