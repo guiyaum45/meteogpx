@@ -71,6 +71,36 @@ function distanceAxis(palette) {
   };
 }
 
+// Zone de tap élargie pour les légendes (sur tactile, les cibles par défaut de Chart.js font ~14 px de haut) :
+// un tap près d'un libellé, hors de sa zone exacte, bascule la série la plus proche
+const legendTapPlugin = {
+  id: "legendTap",
+  afterEvent(chart, args) {
+    const event = args.event;
+    const legend = chart.legend;
+    if (event.type !== "click" || !legend || !legend.legendHitBoxes.length) return;
+    const margin = 14;
+    const { x, y } = event;
+    if (y < legend.top - margin || y > legend.bottom + margin) return;
+    let best = -1;
+    let bestDist = Infinity;
+    for (let i = 0; i < legend.legendHitBoxes.length; i++) {
+      const h = legend.legendHitBoxes[i];
+      const dx = Math.max(h.left - x, 0, x - (h.left + h.width));
+      const dy = Math.max(h.top - y, 0, y - (h.top + h.height));
+      if (dx === 0 && dy === 0) return; // tap pile sur un libellé : Chart.js le gère déjà
+      const dist = Math.hypot(dx, dy);
+      if (dist < bestDist) {
+        bestDist = dist;
+        best = i;
+      }
+    }
+    if (best < 0 || bestDist > margin) return;
+    const item = legend.legendItems[best];
+    legend.options.onClick.call(legend, event.native, item, legend);
+  }
+};
+
 function replaceChart(previous, canvasId, config) {
   if (previous) previous.destroy();
   return new Chart(document.getElementById(canvasId).getContext("2d"), config);
@@ -363,7 +393,7 @@ function buildChartConfigs(pts, tooltipsEnabled) {
   const checkpointKm = intermediateCheckpoints(checkpointRows, pts[pts.length - 1].distKm).map((cp) => cp.distKm);
   const smoothKm = smooth5KmRows.map((r) => r.distKm);
   const withCheckpointLines = (config, axisKm) => {
-    config.plugins = [checkpointLinesPlugin(checkpointKm, axisKm, appConfig.checkpointColor)];
+    config.plugins = [checkpointLinesPlugin(checkpointKm, axisKm, appConfig.checkpointColor), legendTapPlugin];
     return config;
   };
 
