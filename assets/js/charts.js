@@ -84,9 +84,10 @@ function areaChartConfig(palette, tooltipsEnabled, labels, datasets, formatLabel
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      // Sans infobulles (Android) : on garde "click" pour que la légende reste cliquable
       events: tooltipsEnabled
-        ? ["mousemove", "mouseout", "click", "touchstart", "touchmove"]
-        : [],
+          ? ["mousemove", "mouseout", "click", "touchstart", "touchmove"]
+          : ["click"],
       interaction: { mode: "index", intersect: false },
       plugins: {
         legend: {
@@ -175,9 +176,10 @@ function buildChartConfigs(pts, tooltipsEnabled) {
     options: {
       responsive: true,
       maintainAspectRatio: false,
+      // Sans infobulles (Android) : on garde "click" pour que la légende reste cliquable
       events: tooltipsEnabled
-        ? ["mousemove", "mouseout", "click", "touchstart", "touchmove"]
-        : [],
+          ? ["mousemove", "mouseout", "click", "touchstart", "touchmove"]
+          : ["click"],
       interaction: { mode: "index", intersect: false },
       plugins: {
         legend: {
@@ -428,7 +430,17 @@ function renderExportChartImages(width, height) {
         box.appendChild(canvas);
         host.appendChild(box);
 
+        // Reprend les séries masquées à l'écran ; elles disparaissent aussi de la légende de l'export
+        const live = { slopeChart, elevationChart, tempFeelsChart, windGustChart, relWindChart, precipCloudChart }[id];
+        if (live) {
+          config.data.datasets.forEach((dataset) => {
+            const index = live.data.datasets.findIndex((d) => d.label === dataset.label);
+            if (index >= 0) dataset.hidden = !live.isDatasetVisible(index);
+          });
+        }
         config.options = { ...config.options, animation: false, devicePixelRatio: 2, events: [] };
+        const legendLabels = config.options.plugins.legend.labels;
+        legendLabels.filter = (item, data) => !data.datasets[item.datasetIndex].hidden;
         const chart = new Chart(canvas, config);
         const src = chart.toBase64Image("image/png", 1);
         chart.destroy();
