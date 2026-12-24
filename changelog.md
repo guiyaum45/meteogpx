@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.14] - 2026-12-24
+
+### Added
+- Ajout de la courbe **Humidité** sur **Précipitations et nuages**. Elle est masquée par défaut.
+
+### Changed
+- Lés séries sont masquables sur les graphes.
+
+### Fixed
+- Les graphes s'affichent lorsqu'ils contiennent des données.
+
 ## [1.13] - 2026-12-21
 
 ### Fixed

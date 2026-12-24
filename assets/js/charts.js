@@ -90,7 +90,24 @@ function areaChartConfig(palette, tooltipsEnabled, labels, datasets, formatLabel
       interaction: { mode: "index", intersect: false },
       plugins: {
         legend: {
-          labels: { color: palette.text, usePointStyle: true, pointStyle: "line" }
+          labels: {
+            color: palette.text,
+            usePointStyle: true,
+            pointStyle: "line",
+            generateLabels: (chart) =>
+                Chart.defaults.plugins.legend.labels.generateLabels(chart).map((item) => {
+                  const dataset = chart.data.datasets[item.datasetIndex];
+                  const off = !chart.isDatasetVisible(item.datasetIndex);
+                  return {
+                    ...item,
+                    lineDash: dataset.borderDash || [], // la légende reprend les pointillés de la courbe
+                    // série masquée : libellé et trait assombris au lieu d'être barrés
+                    hidden: false, // sinon Chart.js barre le libellé
+                    fontColor: off ? palette.muted + "80" : palette.text,
+                    strokeStyle: off ? palette.muted + "80" : item.strokeStyle
+                  };
+                })
+          }
         },
         tooltip: tooltipOptions(palette, tooltipsEnabled, { label: formatLabel })
       },
@@ -242,7 +259,14 @@ function buildChartConfigs(pts, tooltipsEnabled) {
     [
       areaDataset("Couverture nuageuse (%)", series("cloudCover", 0), COLORS_GRAY, 3, { yAxisID: "yPct" }),
       areaDataset("Intensité (mm)", series("precipMm"), COLORS_ORANGE, 2, { yAxisID: "yMm" }),
-      areaDataset("Probabilité (%)", series("precipProb", 0), COLORS_VIOLET, 1, { yAxisID: "yPct" })
+      areaDataset("Probabilité (%)", series("precipProb", 0), COLORS_VIOLET, 1, { yAxisID: "yPct" }),
+      areaDataset("Humidité (%)", series("humidity", 0), COLORS_CYAN, 0, {
+        yAxisID: "yPct",
+        fill: false,
+        borderWidth: 2,
+        borderDash: [6, 4],
+        hidden: true // affichée en cliquant sur sa légende
+      })
     ],
     (ctx) =>
       ctx.dataset.yAxisID === "yMm"
@@ -351,12 +375,36 @@ function buildChartConfigs(pts, tooltipsEnabled) {
   };
 }
 
+// Légende HTML du graphe de température : un clic affiche / masque la série (libellé assombri si masquée)
+function toggleTempSeries(toggle) {
+  const index = tempFeelsChart?.data.datasets.findIndex((d) => d.label === toggle.dataset.series);
+  if (index === undefined || index < 0) return;
+  const visible = !tempFeelsChart.isDatasetVisible(index);
+  tempFeelsChart.setDatasetVisibility(index, visible);
+  tempFeelsChart.update();
+  toggle.setAttribute("aria-pressed", String(visible));
+}
+
+const tempLegendEl = document.getElementById("tempLegend");
+tempLegendEl.addEventListener("click", (e) => {
+  const toggle = e.target.closest(".legend-toggle");
+  if (toggle) toggleTempSeries(toggle);
+});
+tempLegendEl.addEventListener("keydown", (e) => {
+  const toggle = e.target.closest(".legend-toggle");
+  if (toggle && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    toggleTempSeries(toggle);
+  }
+});
+
 function renderCharts(pts) {
   const configs = buildChartConfigs(pts, areChartTooltipsEnabled());
   // À l'écran, la légende du graphe de température est en HTML (avec l'info-bulle du point de rosée)
   configs.tempFeelsChart.options.plugins.legend.display = false;
   // Légende visible dès que les graphes sont affichés
-  document.getElementById("tempLegend").hidden = false;
+  tempLegendEl.hidden = false;
+  tempLegendEl.querySelectorAll(".legend-toggle").forEach((t) => t.setAttribute("aria-pressed", "true")); // séries de nouveau toutes visibles
   slopeChart = replaceChart(slopeChart, "slopeChart", configs.slopeChart);
   elevationChart = replaceChart(elevationChart, "elevationChart", configs.elevationChart);
   tempFeelsChart = replaceChart(tempFeelsChart, "tempFeelsChart", configs.tempFeelsChart);

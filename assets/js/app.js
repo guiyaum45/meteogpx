@@ -1,5 +1,10 @@
 /* Orchestration : calcul complet des prévisions, tracé seul, copyright */
 
+// Étape d'affichage : "empty" (aucun GPX), "route" (GPX chargé), "forecast" (prévisions calculées)
+function setStage(stage) {
+  document.body.dataset.stage = stage;
+}
+
 function renderRouteOnly() {
   if (routePoints.length < 2) return;
   const totalDist = routePoints[routePoints.length - 1].distKm;
@@ -7,6 +12,7 @@ function renderRouteOnly() {
   checkpointRows = [];
   smooth5KmRows = [];
 
+  setStage("route");
   updateSummary(totalDist, getEffectiveSpeedKmh(), "—");
   hideAirResults();
   renderMap(routePoints, [], []);
@@ -92,6 +98,7 @@ async function recomputeAll() {
         precipMm: Number(hourly.precipitation[i]) || 0,
         precipProb: Number(hourlyOr(hourly.precipitation_probability, i, 0)),
         cloudCover: Number(hourlyOr(hourly.cloud_cover, i, 0)),
+        humidity: hourlyOr(hourly.relative_humidity_2m, i, null),
         uv: hourlyOr(hourly.uv_index, i, null),
         cape: hourlyOr(hourly.cape, i, null),
         visibility: hourlyOr(hourly.visibility, i, null),
@@ -116,6 +123,7 @@ async function recomputeAll() {
     const uvMax = extremum(enrichedSmooth5Km, "uv", Math.max);
     const capeMax = extremum(enrichedSmooth5Km, "cape", Math.max);
     const visMin = extremum(enrichedSmooth5Km, "visibility", Math.min);
+    setStage("forecast");
     updateSummary(totalDist, speedKmh, `${maxWind.toFixed(1)} km/h`, {
       uv: formatUv(uvMax),
       storm: formatStorm(capeMax),

@@ -57,6 +57,18 @@
   gap: 5px;
 }
 
+.legend-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  user-select: none;
+}
+
+.legend-toggle[aria-pressed="false"] {
+  opacity: 0.4;
+}
+
 .legend-line {
   width: 16px;
   border-top: 3px solid var(--c);
@@ -214,4 +226,10 @@
 @media (max-width: 640px) {
   .air-stats { grid-template-columns: 1fr 1fr; }
   .air-stats .air-stat:first-child { grid-column: 1 / -1; }
+}
+
+/* Affichage progressif : data-stage = empty (rien) → route (GPX chargé) → forecast (prévisions calculées) */
+body[data-stage="empty"] [data-needs],
+body[data-stage="route"] [data-needs="forecast"] {
+  display: none;
 }

@@ -31,7 +31,7 @@
   <link rel="stylesheet" href="./assets/css/map.css" />
   <link rel="stylesheet" href="./assets/css/table.css" />
 </head>
-<body>
+<body data-stage="empty">
   <div class="settings-screen" id="recentScreen" role="dialog" aria-modal="true" aria-labelledby="recentTitle" hidden>
     <div class="settings-card">
       <div class="settings-header">
@@ -221,13 +221,13 @@
         <div id="map"></div>
       </section>
 
-      <section class="panel">
+      <section class="panel" data-needs="forecast">
         <h2>Température</h2>
         <div class="chart-legend" id="tempLegend" hidden>
-          <span class="legend-item"><span class="legend-line" style="--c: var(--legend-violet)"></span>Température</span>
-          <span class="legend-item"><span class="legend-line" style="--c: var(--legend-orange)"></span>Ressenti</span>
+          <span class="legend-item"><span class="legend-toggle" role="button" tabindex="0" aria-pressed="true" data-series="Température"><span class="legend-line" style="--c: var(--legend-violet)"></span>Température</span></span>
+          <span class="legend-item"><span class="legend-toggle" role="button" tabindex="0" aria-pressed="true" data-series="Ressenti"><span class="legend-line" style="--c: var(--legend-orange)"></span>Ressenti</span></span>
           <span class="legend-item">
-            <span class="legend-line dashed" style="--c: var(--dew-color)"></span>Point de rosée
+            <span class="legend-toggle" role="button" tabindex="0" aria-pressed="true" data-series="Point de rosée"><span class="legend-line dashed" style="--c: var(--dew-color)"></span>Point de rosée</span>
             <button type="button" class="legend-help" id="dewInfoBtn" aria-label="Qu'est-ce que le point de rosée ?" aria-haspopup="dialog" aria-expanded="false" aria-controls="dewInfo">?</button>
           </span>
           <div class="info-bubble" id="dewInfo" role="dialog" aria-label="Point de rosée" hidden>
@@ -246,35 +246,35 @@
         </div>
       </section>
 
-      <section class="panel">
+      <section class="panel" data-needs="forecast">
         <h2>Vent</h2>
         <div class="chart-box">
           <canvas id="windGustChart"></canvas>
         </div>
       </section>
 
-      <section class="panel">
+      <section class="panel" data-needs="forecast">
         <h2>Vent relatif</h2>
         <div class="chart-box">
           <canvas id="relWindChart"></canvas>
         </div>
       </section>
 
-      <section class="panel">
+      <section class="panel" data-needs="forecast">
         <h2>Précipitations et nuages</h2>
         <div class="chart-box">
           <canvas id="precipCloudChart"></canvas>
         </div>
       </section>
 
-      <section class="panel">
+      <section class="panel" data-needs="route">
         <h2>Pente</h2>
         <div class="chart-box">
           <canvas id="slopeChart"></canvas>
         </div>
       </section>
 
-      <section class="panel">
+      <section class="panel" data-needs="route">
         <h2>Profil altimétrique</h2>
         <div class="chart-box">
           <canvas id="elevationChart"></canvas>
